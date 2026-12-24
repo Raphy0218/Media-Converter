@@ -1,4 +1,4 @@
-# Media Converter v0.4.1
+# Media Converter v0.5.1
 
 品質保護を最優先する Windows 向け画像・動画コンバーターです。
 「変換できること」より「意図しない情報損失を防ぐこと」を優先します。
@@ -12,6 +12,24 @@
 
 Designer: Raphy0218, Muse AI / Developer: Muse AI
 Copyright (C) 2026 Raphy0218 — GPL-3.0-or-later（LICENSE 参照）
+
+## 言語 / Language（v0.5.0）
+
+左サイドバーの「Language」から表示言語を切り替えられます（即時反映・再起動不要）。
+選択は exe 隣の `media-converter-settings.json` に保存され、次回起動時に復元されます
+（編集可能なJSONで、`"language": "system"` または言語コード）。
+
+- **System Language**: Windowsの表示言語を自動検出します。未対応言語は English になります。
+- 対応言語（20）: 日本語 / English / 简体中文 / 繁體中文 / 한국어 / Español /
+  Français / Deutsch / Português / Italiano / Русский / العربية / हिन्दी /
+  Bahasa Indonesia / Tiếng Việt / ไทย / Türkçe / Polski / Nederlands / Svenska
+
+レポートJSONのキーと分類コード（LOSSLESS 等）は機械可読性のため英語コードのままです。
+表示ラベルとメッセージが選択言語になります。アラビア語は文字列を用意していますが、
+egui の制約により完全なRTLレイアウト・文字整形は保証されません。
+文字表示は同梱フォント（日本語中心）に加え、Windows標準フォント
+（Malgun Gothic / Microsoft YaHei / Microsoft JhengHei / Leelawadee UI /
+Nirmala UI / Tahoma 等）をフォールバックとして使います。
 
 ## 動作要件
 

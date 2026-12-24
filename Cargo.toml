@@ -1,6 +1,6 @@
 [package]
 name = "media-converter"
-version = "0.4.1"
+version = "0.5.1"
 edition = "2021"
 description = "品質保護を最優先するWindows向け画像・動画コンバーター（変換前損失分析・明示許可ゲート・変換後検証付き）"
 license = "GPL-3.0-or-later"

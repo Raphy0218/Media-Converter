@@ -1,5 +1,6 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 mod core;
+mod i18n;
 mod selftest;
 
 use core::*;
@@ -41,6 +42,24 @@ fn load_window_icon() -> Option<egui::IconData> {
     Some(egui::IconData { rgba: img.into_raw(), width, height })
 }
 
+/// Windows標準フォントのフォールバック候補（名前, ファイル名候補）。
+/// 実ファイル名は環境で .ttf/.ttc が異なる場合があるため候補を複数持つ
+/// （例: Nirmala UI は実機で Nirmala.ttc。v0.5.0 は Nirmala.ttf のみ探して
+/// 見つからず、ヒンディー語が豆腐になった）。
+const FALLBACK_FONTS: &[(&str, &[&str])] = &[
+    ("segoe-ui", &["segoeui.ttf"]),
+    ("yu-gothic", &["YuGothR.ttc"]),
+    ("meiryo", &["meiryo.ttc"]),
+    ("malgun", &["malgun.ttf"]),
+    ("ms-yahei", &["msyh.ttc"]),
+    ("ms-jhenghei", &["msjh.ttc"]),
+    ("leelawadee", &["LeelawUI.ttf", "leelawui.ttf"]),
+    ("nirmala", &["Nirmala.ttc", "Nirmala.ttf", "NirmalaB.ttc"]),
+    ("mangal", &["mangal.ttf", "mangalb.ttf"]),
+    ("tahoma", &["tahoma.ttf"]),
+    ("arial", &["arial.ttf"]),
+];
+
 fn setup_fonts(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
     fonts.font_data.insert(
@@ -49,19 +68,20 @@ fn setup_fonts(ctx: &egui::Context) {
     );
     // Windowsシステムフォントをフォールバックに
     let mut names = vec!["noto-jp".to_string()];
-    for (name, file) in [
-        ("segoe-ui", "segoeui.ttf"),
-        ("yu-gothic", "YuGothR.ttc"),
-        ("meiryo", "meiryo.ttc"),
-    ] {
-        let windir = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".into());
-        let path = PathBuf::from(windir).join("Fonts").join(file);
-        if let Ok(data) = std::fs::read(&path) {
-            if !data.is_empty() {
-                fonts
-                    .font_data
-                    .insert(name.to_string(), egui::FontData::from_owned(data).into());
-                names.push(name.to_string());
+    // 同梱フォント（日本語中心）に無い文字はWindows標準フォントで補う
+    // （韓国語・簡体/繁体中国語・タイ語・デーヴァナーガリー・アラビア文字等）
+    let windir = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".into());
+    for (name, candidates) in FALLBACK_FONTS {
+        for file in *candidates {
+            let path = PathBuf::from(&windir).join("Fonts").join(file);
+            if let Ok(data) = std::fs::read(&path) {
+                if !data.is_empty() {
+                    fonts
+                        .font_data
+                        .insert(name.to_string(), egui::FontData::from_owned(data).into());
+                    names.push(name.to_string());
+                    break;
+                }
             }
         }
     }
@@ -200,6 +220,12 @@ fn load_pictogram(
 
 // ---------- CLI ----------
 fn cli(args: &[String]) -> i32 {
+    // --lang <system|code> で表示言語を指定（未指定は日本語＝従来挙動）
+    if let Some(pos) = args.iter().position(|a| a == "--lang") {
+        if let Some(code) = args.get(pos + 1) {
+            i18n::set_current(i18n::resolve_choice(code));
+        }
+    }
     let get_opt = |name: &str| -> Option<String> {
         args.iter()
             .position(|a| a == name)
@@ -215,16 +241,14 @@ fn cli(args: &[String]) -> i32 {
         return 0;
     }
     if args.iter().any(|a| a == "--help" || a == "-h") {
-        println!(
-            "Media Converter v{VERSION}\n使い方:\n  media-converter                      GUI起動\n  media-converter --selftest <dir>     合成素材で自己テスト\n  media-converter --analyze <file> --format <ext> [--codec auto|h264|h264-lossless|h265|h265-lossless|av1|av1-lossless] [--jxl-method auto|recompression|lossless]\n  media-converter --convert <in> <out> --format <ext> [--codec ...] [--jxl-method ...] [--allow-loss]\n  media-converter --routes             変換経路データベース（監査表）をMarkdownで出力\n  共通: [--ffmpeg-dir <dir>]"
-        );
+        println!("{}", crate::i18n::tf("k0001", &[format!("{}", VERSION)]));
         return 0;
     }
     let ffmpeg_dir = get_opt("--ffmpeg-dir").map(PathBuf::from);
     let engine = match Engine::detect(ffmpeg_dir.as_deref()) {
         Ok(e) => e,
         Err(e) => {
-            eprintln!("エラー: {e}");
+            eprintln!("{}", crate::i18n::tf("k0002", &[format!("{}", e)]));
             return 2;
         }
     };
@@ -269,11 +293,7 @@ fn cli(args: &[String]) -> i32 {
             "{}",
             serde_json::to_string_pretty(&results).unwrap_or_default()
         );
-        eprintln!(
-            "自己テスト: {}/{} 成功",
-            results.iter().filter(|r| r.ok).count(),
-            results.len()
-        );
+        eprintln!("{}", crate::i18n::tf("k0003", &[format!("{}", results.iter().filter(|r| r.ok).count()), format!("{}", results.len())]));
         return if all_ok { 0 } else { 1 };
     }
     if let Some(file) = get_opt("--analyze") {
@@ -289,7 +309,7 @@ fn cli(args: &[String]) -> i32 {
     }
     if let Some(pos) = args.iter().position(|a| a == "--convert") {
         let (Some(input), Some(output)) = (args.get(pos + 1), args.get(pos + 2)) else {
-            eprintln!("--convert <in> <out> が必要です");
+            eprintln!("{}", crate::i18n::tf("k0004", &[]));
             return 2;
         };
         let input = PathBuf::from(input);
@@ -310,7 +330,7 @@ fn cli(args: &[String]) -> i32 {
         println!("{}", serde_json::to_string_pretty(&report).unwrap_or_default());
         return if report.error.is_none() { 0 } else { 3 };
     }
-    eprintln!("不明な引数です。--help を見てください");
+    eprintln!("{}", crate::i18n::tf("k0005", &[]));
     2
 }
 
@@ -365,7 +385,7 @@ impl TabState {
             }
             item.analysis = Some(analyze(engine, &item.path, self.kind, &self.settings));
             if item.report.is_none() {
-                item.status = "待機中".into();
+                item.status = crate::i18n::t("k0035").into();
                 item.progress = 0.0;
             }
         }
@@ -393,6 +413,8 @@ struct App {
     permission_detail: bool,
     log: String,
     pictograms: Option<(egui::TextureHandle, egui::TextureHandle)>,
+    /// 言語選択（"system" または言語コード）。exe隣設定ファイルへ保存
+    language_choice: String,
 }
 
 impl App {
@@ -416,6 +438,12 @@ impl App {
             permission_detail: false,
             log: String::new(),
             pictograms: None,
+            language_choice: {
+                let choice =
+                    i18n::load_language_setting().unwrap_or_else(|| "system".to_string());
+                i18n::set_current(i18n::resolve_choice(&choice));
+                choice
+            },
         }
     }
     fn current(&mut self) -> &mut TabState {
@@ -426,7 +454,7 @@ impl App {
     }
     fn add_files(&mut self, paths: Vec<PathBuf>) {
         let Some(engine) = self.engine.clone() else {
-            self.log = "ffmpegが見つからないため追加できません".into();
+            self.log = crate::i18n::t("k0036").into();
             return;
         };
         let tab = self.current();
@@ -439,7 +467,7 @@ impl App {
                 rel: None,
                 source_root: None,
                 analysis: None,
-                status: "待機中".into(),
+                status: crate::i18n::t("k0035").into(),
                 progress: 0.0,
                 report: None,
                 output: None,
@@ -450,7 +478,7 @@ impl App {
     }
     fn add_folder(&mut self, dir: PathBuf) {
         let Some(engine) = self.engine.clone() else {
-            self.log = "ffmpegが見つからないため追加できません".into();
+            self.log = crate::i18n::t("k0036").into();
             return;
         };
         let tab = self.current();
@@ -479,7 +507,7 @@ impl App {
                     rel: Some(s.rel),
                     source_root: Some(dir.clone()),
                     analysis: None,
-                    status: "待機中".into(),
+                    status: crate::i18n::t("k0035").into(),
                     progress: 0.0,
                     report: None,
                     output: None,
@@ -492,7 +520,7 @@ impl App {
                     rel: Some(s.rel),
                     source_root: Some(dir.clone()),
                     analysis: None,
-                    status: "スキップ".into(),
+                    status: crate::i18n::t("k0037").into(),
                     progress: 0.0,
                     report: None,
                     output: None,
@@ -501,7 +529,7 @@ impl App {
             }
         }
         tab.reanalyze(&engine);
-        self.log = format!("フォルダから {added} 件追加、非対応 {skipped} 件をスキップとして記録");
+        self.log = crate::i18n::tf("k0006", &[format!("{}", added), format!("{}", skipped)]);
     }
 
     fn start(&mut self, allow_loss: bool) {
@@ -520,11 +548,11 @@ impl App {
             }
             if let Some(a) = &item.analysis {
                 if a.unsupported.is_some() {
-                    item.status = "非対応".into();
+                    item.status = crate::i18n::t("k0038").into();
                     continue;
                 }
                 if a.blocked.is_some() {
-                    item.status = "方式選択が必要".into();
+                    item.status = crate::i18n::t("k0039").into();
                     continue;
                 }
             } else {
@@ -542,16 +570,16 @@ impl App {
             ) {
                 Ok(Some(out)) => {
                     item.output = Some(out.clone());
-                    item.status = "待機中".into();
+                    item.status = crate::i18n::t("k0035").into();
                     item.progress = 0.0;
                     item.report = None;
                     jobs.push((idx, item.path.clone(), out));
                 }
                 Ok(None) => {
-                    item.status = "スキップ（同名）".into();
+                    item.status = crate::i18n::t("k0040").into();
                 }
                 Err(e) => {
-                    item.status = format!("エラー: {e}");
+                    item.status = crate::i18n::tf("k0002", &[format!("{}", e)]);
                 }
             }
         }
@@ -562,7 +590,7 @@ impl App {
             && settings.copy_non_targets
             && !tab.folder_roots.is_empty();
         if jobs.is_empty() && !do_copy {
-            self.log = "変換対象がありません".into();
+            self.log = crate::i18n::t("k0041").into();
             return;
         }
         // 変換対象外コピー用: ルートごとの変換対象rel集合
@@ -617,18 +645,11 @@ impl App {
                         .filter(|r| r.hash_match && r.note.is_empty())
                         .count();
                     let ng = records.len() - ok;
-                    lines.push(format!(
-                        "変換対象外コピー: {} → {}（{}件コピー・ハッシュ一致{}件{}）",
-                        root.display(),
-                        dup.display(),
-                        records.len(),
-                        ok,
-                        if ng > 0 {
-                            format!("・スキップ/失敗{ng}件")
+                    lines.push(crate::i18n::tf("k0007", &[format!("{}", root.display()), format!("{}", dup.display()), format!("{}", records.len()), format!("{}", ok), format!("{}", if ng > 0 {
+                            crate::i18n::tf("k0428", &[format!("{}", ng)])
                         } else {
                             String::new()
-                        }
-                    ));
+                        })]));
                     for r in records.iter().filter(|r| !r.note.is_empty()) {
                         lines.push(format!("　{}: {}", r.input, r.note));
                     }
@@ -701,8 +722,8 @@ impl App {
                     if let Some(item) = tab.items.get_mut(idx) {
                         item.progress = 1.0;
                         item.status = match &report.error {
-                            None => format!("完了: {}", report.result),
-                            Some(e) => format!("失敗: {e}"),
+                            None => crate::i18n::tf("k0008", &[format!("{}", report.result)]),
+                            Some(e) => crate::i18n::tf("k0009", &[format!("{}", e)]),
                         };
                         item.report = Some(report);
                     }
@@ -722,7 +743,7 @@ impl App {
         if done {
             self.running = false;
             self.rx = None;
-            self.log = "変換が終了しました。レポートを保存できます".into();
+            self.log = crate::i18n::t("k0042").into();
         }
     }
 }
@@ -784,21 +805,75 @@ impl eframe::App for App {
                         .color(C_TEXT),
                 );
                 ui.label(
-                    egui::RichText::new(format!("v{VERSION} ・ 品質保護優先"))
+                    egui::RichText::new(crate::i18n::tf("k0010", &[format!("{}", VERSION)]))
                         .size(12.0)
                         .color(C_MUTED),
                 );
+                ui.add_space(10.0);
+                // Language（全言語で英語表記。System Language が先頭）
+                ui.label(
+                    egui::RichText::new(crate::i18n::t("k0442"))
+                        .size(12.0)
+                        .strong()
+                        .color(C_MUTED),
+                );
+                ui.add_space(4.0);
+                let current_label = if self.language_choice == "system" {
+                    crate::i18n::t("k0443").to_string()
+                } else {
+                    i18n::Lang::from_code(&self.language_choice)
+                        .map(|l| l.native_name().to_string())
+                        .unwrap_or_else(|| crate::i18n::t("k0443").to_string())
+                };
+                let mut new_choice: Option<String> = None;
+                egui::ComboBox::from_id_salt("language_selector")
+                    .selected_text(current_label)
+                    .width(ui.available_width())
+                    .show_ui(ui, |ui| {
+                        if ui
+                            .selectable_label(
+                                self.language_choice == "system",
+                                crate::i18n::t("k0443"),
+                            )
+                            .clicked()
+                        {
+                            new_choice = Some("system".to_string());
+                        }
+                        for lang in i18n::LANGS {
+                            if ui
+                                .selectable_label(
+                                    self.language_choice == lang.code(),
+                                    lang.native_name(),
+                                )
+                                .clicked()
+                            {
+                                new_choice = Some(lang.code().to_string());
+                            }
+                        }
+                    });
+                if let Some(choice) = new_choice {
+                    if choice != self.language_choice {
+                        self.language_choice = choice.clone();
+                        i18n::set_current(i18n::resolve_choice(&choice));
+                        i18n::save_language_setting(&choice);
+                        // 分析メッセージも新言語で作り直す
+                        if let Some(engine) = self.engine.clone() {
+                            self.image.reanalyze(&engine);
+                            self.video.reanalyze(&engine);
+                        }
+                    }
+                }
                 ui.add_space(14.0);
                 ui.label(
-                    egui::RichText::new("カテゴリー")
+                    egui::RichText::new(crate::i18n::t("k0043"))
                         .size(12.0)
                         .strong()
                         .color(C_MUTED),
                 );
                 ui.add_space(4.0);
                 for (kind, label, count) in [
-                    (MediaKind::Image, "画像変換", self.image.items.len()),
-                    (MediaKind::Video, "動画変換", self.video.items.len()),
+                    (MediaKind::Image, crate::i18n::t("k0044"), self.image.items.len()),
+                    (MediaKind::Video, crate::i18n::t("k0045"), self.video.items.len()),
                 ] {
                     let selected = self.tab == kind;
                     let fill = if selected {
@@ -806,7 +881,7 @@ impl eframe::App for App {
                     } else {
                         C_CARD
                     };
-                    let text = egui::RichText::new(format!("{label}    {count}件"))
+                    let text = egui::RichText::new(crate::i18n::tf("k0011", &[format!("{}", label), format!("{}", count)]))
                         .size(16.0)
                         .strong()
                         .color(if selected { C_TEXT } else { C_MUTED });
@@ -836,7 +911,7 @@ impl eframe::App for App {
                     ui.add_space(6.0);
                 }
                 ui.label(
-                    egui::RichText::new("画像は青、動画は赤の目印。操作のメイン色は青です。")
+                    egui::RichText::new(crate::i18n::t("k0046"))
                         .size(11.5)
                         .color(C_MUTED),
                 );
@@ -845,7 +920,7 @@ impl eframe::App for App {
                 ui.separator();
                 ui.add_space(8.0);
                 ui.label(
-                    egui::RichText::new("エンジン")
+                    egui::RichText::new(crate::i18n::t("k0047"))
                         .size(12.0)
                         .strong()
                         .color(C_MUTED),
@@ -854,7 +929,7 @@ impl eframe::App for App {
                 match &self.engine {
                     Some(e) => {
                         ui.horizontal(|ui| {
-                            badge(ui, "検出済み", C_GREEN);
+                            badge(ui, crate::i18n::t("k0048"), C_GREEN);
                         });
                         ui.label(
                             egui::RichText::new(&e.version).size(12.5).color(C_TEXT),
@@ -866,7 +941,7 @@ impl eframe::App for App {
                         );
                     }
                     None => {
-                        badge(ui, "未検出", C_RED);
+                        badge(ui, crate::i18n::t("k0049"), C_RED);
                         ui.label(
                             egui::RichText::new(&self.engine_error)
                                 .size(12.0)
@@ -878,22 +953,22 @@ impl eframe::App for App {
                 match &self.engine {
                     Some(e) if e.cjxl.is_some() => {
                         ui.horizontal(|ui| {
-                            badge(ui, "cjxl検出済み", C_GREEN);
+                            badge(ui, crate::i18n::t("k0050"), C_GREEN);
                         });
                         if let Some(v) = &e.jxl_version {
                             ui.label(egui::RichText::new(v).size(11.5).color(C_MUTED));
                         }
                         ui.label(
-                            egui::RichText::new("JPEG Recompression利用可能")
+                            egui::RichText::new(crate::i18n::t("k0051"))
                                 .size(11.5)
                                 .color(C_MUTED),
                         );
                     }
                     Some(_) => {
-                        badge(ui, "cjxl未検出", C_ORANGE);
+                        badge(ui, crate::i18n::t("k0052"), C_ORANGE);
                         ui.label(
                             egui::RichText::new(
-                                "JPEG→JXLは方式選択が必要になります（通常Losslessへは自動で落としません）",
+                                crate::i18n::t("k0053"),
                             )
                             .size(11.5)
                             .color(C_MUTED),
@@ -903,7 +978,7 @@ impl eframe::App for App {
                 }
                 ui.add_space(8.0);
                 ui.label(
-                    egui::RichText::new("ffmpegフォルダ（空欄=自動検出）")
+                    egui::RichText::new(crate::i18n::t("k0054"))
                         .size(12.0)
                         .color(C_MUTED),
                 );
@@ -913,7 +988,7 @@ impl eframe::App for App {
                 );
                 if ui
                     .add(
-                        egui::Button::new("再検出")
+                        egui::Button::new(crate::i18n::t("k0055"))
                             .min_size(egui::vec2(ui.available_width(), 34.0)),
                     )
                     .clicked()
@@ -925,7 +1000,7 @@ impl eframe::App for App {
                     };
                     match Engine::detect(dir.as_deref()) {
                         Ok(e) => {
-                            self.log = format!("ffmpeg検出: {}", e.version);
+                            self.log = crate::i18n::tf("k0012", &[format!("{}", e.version)]);
                             self.engine = Some(e);
                             self.engine_error.clear();
                             let engine = self.engine.clone().unwrap();
@@ -941,7 +1016,7 @@ impl eframe::App for App {
                 ui.add_space(14.0);
                 ui.label(
                     egui::RichText::new(
-                        "損失・非可逆・判定不能の変換は、明示許可なしに実行しません。元ファイルは変更しません。",
+                        crate::i18n::t("k0056"),
                     )
                     .size(11.5)
                     .color(C_MUTED),
@@ -959,7 +1034,7 @@ impl eframe::App for App {
                 ui.horizontal(|ui| {
                     let can_start = !self.running && self.engine.is_some();
                     let start_btn = egui::Button::new(
-                        egui::RichText::new("変換開始")
+                        egui::RichText::new(crate::i18n::t("k0057"))
                             .size(16.0)
                             .strong()
                             .color(egui::Color32::WHITE),
@@ -988,9 +1063,9 @@ impl eframe::App for App {
                             self.running,
                             egui::Button::new(
                                 if self.pause.load(Ordering::SeqCst) {
-                                    "再開"
+                                    crate::i18n::t("k0058")
                                 } else {
-                                    "一時停止（ファイル境界）"
+                                    crate::i18n::t("k0059")
                                 },
                             )
                             .min_size(egui::vec2(0.0, 42.0)),
@@ -1003,19 +1078,19 @@ impl eframe::App for App {
                     if ui
                         .add_enabled(
                             self.running,
-                            egui::Button::new("キャンセル")
+                            egui::Button::new(crate::i18n::t("k0060"))
                                 .min_size(egui::vec2(0.0, 42.0)),
                         )
                         .clicked()
                     {
                         self.cancel.store(true, Ordering::SeqCst);
                         self.log =
-                            "キャンセル中…（不完全な出力は削除されます）".into();
+                            crate::i18n::t("k0061").into();
                     }
                     if ui
                         .add_enabled(
                             can_start,
-                            egui::Button::new("失敗のみ再実行")
+                            egui::Button::new(crate::i18n::t("k0062"))
                                 .min_size(egui::vec2(0.0, 42.0)),
                         )
                         .clicked()
@@ -1028,7 +1103,7 @@ impl eframe::App for App {
                                 .unwrap_or(false)
                             {
                                 item.report = None;
-                                item.status = "待機中".into();
+                                item.status = crate::i18n::t("k0035").into();
                             }
                         }
                         let needs = self.current().items.iter().any(|i| {
@@ -1046,7 +1121,7 @@ impl eframe::App for App {
                     }
                     if ui
                         .add(
-                            egui::Button::new("レポート保存（JSON）")
+                            egui::Button::new(crate::i18n::t("k0063"))
                                 .min_size(egui::vec2(0.0, 42.0)),
                         )
                         .clicked()
@@ -1058,7 +1133,7 @@ impl eframe::App for App {
                             .filter_map(|i| i.report.as_ref())
                             .collect();
                         if reports.is_empty() {
-                            self.log = "保存するレポートがありません".into();
+                            self.log = crate::i18n::t("k0064").into();
                         } else if let Some(path) = rfd::FileDialog::new()
                             .set_file_name("media-converter-report.json")
                             .save_file()
@@ -1067,14 +1142,14 @@ impl eframe::App for App {
                                 Ok(json) => match std::fs::write(&path, json) {
                                     Ok(_) => {
                                         self.log =
-                                            format!("レポート保存: {}", path.display())
+                                            crate::i18n::tf("k0013", &[format!("{}", path.display())])
                                     }
                                     Err(e) => {
-                                        self.log = format!("レポート保存失敗: {e}")
+                                        self.log = crate::i18n::tf("k0014", &[format!("{}", e)])
                                     }
                                 },
                                 Err(e) => {
-                                    self.log = format!("レポート生成失敗: {e}")
+                                    self.log = crate::i18n::tf("k0015", &[format!("{}", e)])
                                 }
                             }
                         }
@@ -1115,17 +1190,17 @@ impl eframe::App for App {
                         ));
                     }
                     ui.heading(match kind {
-                        MediaKind::Image => "画像変換",
-                        MediaKind::Video => "動画変換",
+                        MediaKind::Image => crate::i18n::t("k0044"),
+                        MediaKind::Video => crate::i18n::t("k0045"),
                     });
                 });
                 ui.label(
                     egui::RichText::new(match kind {
                         MediaKind::Image => {
-                            "PNG / JPG / WebP / GIF / BMP / TIFF / AVIF / JXL。変換前に損失を分析します。"
+                            crate::i18n::t("k0065")
                         }
                         MediaKind::Video => {
-                            "MP4 / MKV / WebM / MOV。可能な限りRemuxし、コーデック変換は許可後に実行します。"
+                            crate::i18n::t("k0066")
                         }
                     })
                     .color(C_MUTED),
@@ -1136,13 +1211,13 @@ impl eframe::App for App {
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         // ① 入力
-                        card(ui, "① 入力", C_BLUE, |ui| {
+                        card(ui, crate::i18n::t("k0067"), C_BLUE, |ui| {
                             let tab = self.current();
                             ui.horizontal(|ui| {
                                 if ui
                                     .add_enabled(
                                         !running,
-                                        egui::Button::new("ファイル追加")
+                                        egui::Button::new(crate::i18n::t("k0068"))
                                             .min_size(egui::vec2(130.0, 38.0)),
                                     )
                                     .clicked()
@@ -1158,7 +1233,7 @@ impl eframe::App for App {
                                                     rel: None,
                                                     source_root: None,
                                                     analysis: None,
-                                                    status: "待機中".into(),
+                                                    status: crate::i18n::t("k0035").into(),
                                                     progress: 0.0,
                                                     report: None,
                                                     output: None,
@@ -1172,7 +1247,7 @@ impl eframe::App for App {
                                 if ui
                                     .add_enabled(
                                         !running,
-                                        egui::Button::new("フォルダ追加")
+                                        egui::Button::new(crate::i18n::t("k0069"))
                                             .min_size(egui::vec2(130.0, 38.0)),
                                     )
                                     .clicked()
@@ -1207,9 +1282,9 @@ impl eframe::App for App {
                                                 source_root: Some(dir.clone()),
                                                 analysis: None,
                                                 status: if s.supported {
-                                                    "待機中".into()
+                                                    crate::i18n::t("k0035").into()
                                                 } else {
-                                                    "スキップ".into()
+                                                    crate::i18n::t("k0037").into()
                                                 },
                                                 progress: 0.0,
                                                 report: None,
@@ -1227,7 +1302,7 @@ impl eframe::App for App {
                                 if ui
                                     .add_enabled(
                                         !running,
-                                        egui::Button::new("クリア")
+                                        egui::Button::new(crate::i18n::t("k0070"))
                                             .min_size(egui::vec2(90.0, 38.0)),
                                     )
                                     .clicked()
@@ -1239,7 +1314,7 @@ impl eframe::App for App {
                                 ui.separator();
                                 ui.checkbox(
                                     &mut tab.settings.recursive,
-                                    "サブフォルダも検索",
+                                    crate::i18n::t("k0071"),
                                 );
                                 // 依存関係: 構造再現は常時オンオフ可能で、
                                 // OFFにすると対象外も自動OFF。対象外をONに
@@ -1247,14 +1322,14 @@ impl eframe::App for App {
                                 // グレーアウトしない。
                                 let mut preserve = tab.settings.preserve_structure;
                                 if ui
-                                    .checkbox(&mut preserve, "フォルダ構造を再現")
+                                    .checkbox(&mut preserve, crate::i18n::t("k0072"))
                                     .changed()
                                 {
                                     tab.settings.set_preserve_structure(preserve);
                                 }
                                 let mut copy_non = tab.settings.copy_non_targets;
                                 if ui
-                                    .checkbox(&mut copy_non, "変換対象外も完璧に再現")
+                                    .checkbox(&mut copy_non, crate::i18n::t("k0073"))
                                     .changed()
                                 {
                                     tab.settings.set_copy_non_targets(copy_non);
@@ -1263,7 +1338,7 @@ impl eframe::App for App {
                             if tab.settings.copy_non_targets {
                                 ui.label(
                                     egui::RichText::new(
-                                        "「元のフォルダを複製して出力」のとき、変換対象外のファイルと空フォルダも構造ごとそのままコピーします。",
+                                        crate::i18n::t("k0074"),
                                     )
                                     .size(12.0)
                                     .color(C_MUTED),
@@ -1271,7 +1346,7 @@ impl eframe::App for App {
                             }
                             ui.label(
                                 egui::RichText::new(
-                                    "ファイルやフォルダをこのウィンドウへドラッグ＆ドロップしても追加できます。",
+                                    crate::i18n::t("k0075"),
                                 )
                                 .size(12.0)
                                 .color(C_MUTED),
@@ -1280,10 +1355,10 @@ impl eframe::App for App {
                         ui.add_space(12.0);
 
                         // ② 出力設定
-                        card(ui, "② 出力設定", C_BLUE, |ui| {
+                        card(ui, crate::i18n::t("k0076"), C_BLUE, |ui| {
                             let tab = self.current();
                             ui.horizontal(|ui| {
-                                ui.label("出力形式:");
+                                ui.label(crate::i18n::t("k0077"));
                                 let formats: &[&str] = match kind {
                                     MediaKind::Image => IMAGE_OUT_FORMATS,
                                     MediaKind::Video => VIDEO_OUT_FORMATS,
@@ -1308,7 +1383,7 @@ impl eframe::App for App {
                                     });
                                 if kind == MediaKind::Video {
                                     ui.separator();
-                                    ui.label("映像コーデック:");
+                                    ui.label(crate::i18n::t("k0078"));
                                     egui::ComboBox::from_id_salt("video_codec")
                                         .selected_text(
                                             tab.settings.video_codec.label(),
@@ -1337,7 +1412,7 @@ impl eframe::App for App {
                                         });
                                     ui.label(
                                         egui::RichText::new(
-                                            "自動=可能な限りストリームコピー。Losslessは画素完全一致（容量増加の可能性あり）",
+                                            crate::i18n::t("k0079"),
                                         )
                                         .size(12.0)
                                         .color(C_MUTED),
@@ -1348,7 +1423,7 @@ impl eframe::App for App {
                                 && tab.settings.out_format == "jxl"
                             {
                                 ui.horizontal(|ui| {
-                                    ui.label("JXL変換方式:");
+                                    ui.label(crate::i18n::t("k0080"));
                                     egui::ComboBox::from_id_salt("jxl_method")
                                         .selected_text(tab.settings.jxl_method.label())
                                         .show_ui(ui, |ui| {
@@ -1372,14 +1447,14 @@ impl eframe::App for App {
                                 });
                                 ui.label(
                                     egui::RichText::new(
-                                        "JPEG入力はRecompression（可逆トランスコード、元JPEG復元可能）を最優先します。使えない場合は通常Losslessへ勝手に落とさず、方式選択を求めます。",
+                                        crate::i18n::t("k0081"),
                                     )
                                     .size(12.0)
                                     .color(C_MUTED),
                                 );
                             }
                             ui.horizontal(|ui| {
-                                ui.label("出力先:");
+                                ui.label(crate::i18n::t("k0082"));
                                 for mode in [
                                     OutputMode::Specified,
                                     OutputMode::SameFolder,
@@ -1396,10 +1471,10 @@ impl eframe::App for App {
                                 ui.label(
                                     egui::RichText::new(match kind {
                                         MediaKind::Image => {
-                                            "元フォルダの隣に「{元フォルダ名} {拡張子}」（例: ABC123 jxl）を作り、構造を再現して出力します。単体ファイルは親フォルダを元フォルダとみなします。"
+                                            crate::i18n::t("k0083")
                                         }
                                         MediaKind::Video => {
-                                            "元フォルダの隣に「{元フォルダ名} {拡張子} {コーデック}」（例: ABC123 mp4 H.265）を作り、構造を再現して出力します。コーデック自動時は拡張子のみ。単体ファイルは親フォルダを元フォルダとみなします。"
+                                            crate::i18n::t("k0084")
                                         }
                                     })
                                     .size(12.0)
@@ -1407,7 +1482,7 @@ impl eframe::App for App {
                                 );
                             }
                             ui.horizontal(|ui| {
-                                ui.label("指定フォルダ:");
+                                ui.label(crate::i18n::t("k0085"));
                                 ui.add_enabled(
                                     tab.settings.output_mode == OutputMode::Specified,
                                     egui::TextEdit::singleline(
@@ -1419,7 +1494,7 @@ impl eframe::App for App {
                                     .add_enabled(
                                         tab.settings.output_mode
                                             == OutputMode::Specified,
-                                        egui::Button::new("選択"),
+                                        egui::Button::new(crate::i18n::t("k0086")),
                                     )
                                     .clicked()
                                 {
@@ -1430,7 +1505,7 @@ impl eframe::App for App {
                                             dir.to_string_lossy().to_string();
                                     }
                                 }
-                                if ui.button("開く").clicked() {
+                                if ui.button(crate::i18n::t("k0087")).clicked() {
                                     let dir = match tab.settings.output_mode {
                                         OutputMode::SameFolder => {
                                             tab.items.first().and_then(|i| {
@@ -1480,24 +1555,24 @@ impl eframe::App for App {
                                 }
                             });
                             ui.horizontal(|ui| {
-                                ui.label("同名ファイル:");
+                                ui.label(crate::i18n::t("k0088"));
                                 ui.radio_value(
                                     &mut tab.settings.collision,
                                     Collision::Rename,
-                                    "連番",
+                                    crate::i18n::t("k0089"),
                                 );
                                 ui.radio_value(
                                     &mut tab.settings.collision,
                                     Collision::Skip,
-                                    "スキップ",
+                                    crate::i18n::t("k0037"),
                                 );
                                 ui.radio_value(
                                     &mut tab.settings.collision,
                                     Collision::Overwrite,
-                                    "上書き（元ファイル除く）",
+                                    crate::i18n::t("k0090"),
                                 );
                                 ui.separator();
-                                ui.label("同時実行数:");
+                                ui.label(crate::i18n::t("k0091"));
                                 ui.add(egui::Slider::new(
                                     &mut tab.settings.parallel,
                                     1..=8,
@@ -1507,26 +1582,26 @@ impl eframe::App for App {
                         ui.add_space(12.0);
 
                         // ③ 品質の詳細設定
-                        card(ui, "③ 品質の詳細設定", C_BLUE, |ui| {
+                        card(ui, crate::i18n::t("k0092"), C_BLUE, |ui| {
                             let tab = self.current();
                             if kind == MediaKind::Image {
                                 ui.horizontal(|ui| {
-                                    ui.label("JPG品質:");
+                                    ui.label(crate::i18n::t("k0093"));
                                     ui.add(egui::Slider::new(
                                         &mut tab.settings.jpg_quality,
                                         50..=100,
                                     ));
                                     ui.checkbox(
                                         &mut tab.settings.bg_white,
-                                        "透過→JPGの背景を白にする（OFF=黒）",
+                                        crate::i18n::t("k0094"),
                                     );
-                                    if ui.button("背景色を分析に反映").clicked() {
+                                    if ui.button(crate::i18n::t("k0095")).clicked() {
                                         settings_changed = true;
                                     }
                                 });
                                 ui.label(
                                     egui::RichText::new(
-                                        "WebPはロスレス、JXLは方式選択（JPEGはRecompression優先）、AVIFは高品質CRF12。解像度は変更しません。同一形式はコピー（再エンコードなし）です。",
+                                        crate::i18n::t("k0096"),
                                     )
                                     .size(12.0)
                                     .color(C_MUTED),
@@ -1551,7 +1626,7 @@ impl eframe::App for App {
                                 });
                                 ui.label(
                                     egui::RichText::new(
-                                        "既定 CRF18/20/28（LosslessモードではCRF不使用）。解像度・フレームレートは変更しません。音声は可能な限りコピー、可逆音声はALAC、不可ならAAC 320k（WebMはOpus 256k）。",
+                                        crate::i18n::t("k0097"),
                                     )
                                     .size(12.0)
                                     .color(C_MUTED),
@@ -1567,7 +1642,7 @@ impl eframe::App for App {
                         }
 
                         // ④ キュー
-                        card(ui, "④ キューと損失分析", C_BLUE, |ui| {
+                        card(ui, crate::i18n::t("k0098"), C_BLUE, |ui| {
                             let tab = self.current();
                             let total = tab.items.len();
                             let done = tab
@@ -1604,17 +1679,17 @@ impl eframe::App for App {
                                 })
                                 .count();
                             ui.horizontal(|ui| {
-                                badge(ui, &format!("全{total}件"), C_GRAY_BADGE);
-                                badge(ui, &format!("完了{done}件"), C_GREEN);
+                                badge(ui, &crate::i18n::tf("k0016", &[format!("{}", total)]), C_GRAY_BADGE);
+                                badge(ui, &crate::i18n::tf("k0017", &[format!("{}", done)]), C_GREEN);
                                 if warn > 0 {
                                     badge(
                                         ui,
-                                        &format!("許可が必要{warn}件"),
+                                        &crate::i18n::tf("k0018", &[format!("{}", warn)]),
                                         C_ORANGE,
                                     );
                                 }
                                 if failed > 0 {
-                                    badge(ui, &format!("失敗{failed}件"), C_RED);
+                                    badge(ui, &crate::i18n::tf("k0019", &[format!("{}", failed)]), C_RED);
                                 }
                             });
                             if !tab.copy_summary.is_empty() {
@@ -1629,7 +1704,7 @@ impl eframe::App for App {
                             if tab.items.is_empty() {
                                 ui.label(
                                     egui::RichText::new(
-                                        "まだファイルがありません。①から追加するか、ドラッグ＆ドロップしてください。",
+                                        crate::i18n::t("k0099"),
                                     )
                                     .color(C_MUTED),
                                 );
@@ -1664,9 +1739,7 @@ impl eframe::App for App {
                                                     {
                                                         badge(
                                                             ui,
-                                                            &format!(
-                                                                "スキップ: {reason}"
-                                                            ),
+                                                            &crate::i18n::tf("k0020", &[format!("{}", reason)]),
                                                             C_GRAY_BADGE,
                                                         );
                                                     } else if let Some(a) =
@@ -1677,9 +1750,7 @@ impl eframe::App for App {
                                                         {
                                                             badge(
                                                                 ui,
-                                                                &format!(
-                                                                    "非対応: {u}"
-                                                                ),
+                                                                &crate::i18n::tf("k0021", &[format!("{}", u)]),
                                                                 C_RED,
                                                             );
                                                         } else if let Some(b) =
@@ -1687,9 +1758,7 @@ impl eframe::App for App {
                                                         {
                                                             badge(
                                                                 ui,
-                                                                &format!(
-                                                                    "方式選択が必要: {b}"
-                                                                ),
+                                                                &crate::i18n::tf("k0022", &[format!("{}", b)]),
                                                                 C_ORANGE,
                                                             );
                                                         } else {
@@ -1733,11 +1802,8 @@ impl eframe::App for App {
                                                     {
                                                         ui.label(
                                                             egui::RichText::new(
-                                                                format!(
-                                                                    "出力先: {}",
-                                                                    planned
-                                                                        .display()
-                                                                ),
+                                                                crate::i18n::tf("k0023", &[format!("{}", planned
+                                                                        .display())]),
                                                             )
                                                             .size(12.0)
                                                             .color(C_MUTED),
@@ -1758,111 +1824,75 @@ impl eframe::App for App {
                                                 if let Some(a) = &item.analysis {
                                                     if a.unsupported.is_none() {
                                                         ui.collapsing(
-                                                            format!("詳細: {name}"),
+                                                            crate::i18n::tf("k0024", &[format!("{}", name)]),
                                                             |ui| {
-                                                                ui.label(format!(
-                                                                    "変換方式: {}",
-                                                                    a.method
-                                                                ));
+                                                                ui.label(crate::i18n::tf("k0025", &[format!("{}", a.method)]));
                                                                 for d in &a.dims {
-                                                                    ui.label(format!(
-                                                                        "・{}: {} → {}［{}］",
-                                                                        d.name,
-                                                                        d.before,
-                                                                        d.after,
-                                                                        d.status
-                                                                    ));
+                                                                    ui.label(crate::i18n::tf("k0026", &[format!("{}", d.name), format!("{}", d.before), format!("{}", d.after), format!("{}", d.status)]));
                                                                 }
                                                                 if let Some(r) =
                                                                     &item.report
                                                                 {
                                                                     ui.separator();
-                                                                    ui.label(format!(
-                                                                        "検証結果: {}",
-                                                                        r.result
-                                                                    ));
+                                                                    ui.label(crate::i18n::tf("k0027", &[format!("{}", r.result)]));
                                                                     if !r.size_comparison
                                                                         .is_empty()
                                                                     {
-                                                                        ui.label(format!(
-                                                                            "サイズ: {}",
-                                                                            r.size_comparison
-                                                                        ));
+                                                                        ui.label(crate::i18n::tf("k0028", &[format!("{}", r.size_comparison)]));
                                                                     }
                                                                     if let Some(pm) =
                                                                         r.pixel_match
                                                                     {
-                                                                        ui.label(format!(
-                                                                            "画素一致: {}",
-                                                                            if pm {
-                                                                                "一致"
+                                                                        ui.label(crate::i18n::tf("k0029", &[format!("{}", if pm {
+                                                                                crate::i18n::t("k0347")
                                                                             } else {
-                                                                                "不一致"
-                                                                            }
-                                                                        ));
+                                                                                crate::i18n::t("k0348")
+                                                                            })]));
                                                                     }
                                                                     if let Some(or) =
                                                                         r.original_restored
                                                                     {
-                                                                        ui.label(format!(
-                                                                            "元JPEG完全復元: {}",
-                                                                            if or {
-                                                                                "一致（SHA256）"
+                                                                        ui.label(crate::i18n::tf("k0030", &[format!("{}", if or {
+                                                                                crate::i18n::t("k0429")
                                                                             } else {
-                                                                                "不一致"
-                                                                            }
-                                                                        ));
+                                                                                crate::i18n::t("k0348")
+                                                                            })]));
                                                                     }
                                                                     if !r
                                                                         .verification_details
                                                                         .is_empty()
                                                                     {
                                                                         ui.label(
-                                                                            "検証内訳（項目別）:",
+                                                                            crate::i18n::t("k0100"),
                                                                         );
                                                                         for d in &r
                                                                             .verification_details
                                                                         {
                                                                             ui.label(
-                                                                                format!(
-                                                                                    "・{}: {} → {}［{}］",
-                                                                                    d.item,
-                                                                                    d.input,
-                                                                                    d.output,
-                                                                                    d.verdict
-                                                                                ),
+                                                                                crate::i18n::tf("k0026", &[format!("{}", d.item), format!("{}", d.input), format!("{}", d.output), format!("{}", d.verdict)]),
                                                                             );
                                                                         }
                                                                     }
                                                                     if !r.kept.is_empty()
                                                                     {
-                                                                        ui.label(format!(
-                                                                            "保持: {}",
-                                                                            r.kept.join(
+                                                                        ui.label(crate::i18n::tf("k0031", &[format!("{}", r.kept.join(
                                                                                 " / ",
-                                                                            )
-                                                                        ));
+                                                                            ))]));
                                                                     }
                                                                     if !r.lost.is_empty()
                                                                     {
-                                                                        ui.label(format!(
-                                                                            "喪失: {}",
-                                                                            r.lost.join(
+                                                                        ui.label(crate::i18n::tf("k0032", &[format!("{}", r.lost.join(
                                                                                 " / ",
-                                                                            )
-                                                                        ));
+                                                                            ))]));
                                                                     }
                                                                     if !r
                                                                         .unverified
                                                                         .is_empty()
                                                                     {
-                                                                        ui.label(format!(
-                                                                            "未検証: {}",
-                                                                            r.unverified
+                                                                        ui.label(crate::i18n::tf("k0033", &[format!("{}", r.unverified
                                                                                 .join(
                                                                                     " / ",
-                                                                                )
-                                                                        ));
+                                                                                ))]));
                                                                     }
                                                                 }
                                                             },
@@ -1906,22 +1936,22 @@ impl eframe::App for App {
                     }
                 }
             }
-            egui::Window::new("変換前の確認（品質損失の許可）")
+            egui::Window::new(crate::i18n::t("k0101"))
                 .open(&mut open)
                 .collapsible(false)
                 .resizable(true)
                 .show(ctx, |ui| {
                     ui.horizontal(|ui| {
-                        badge(ui, "要許可", C_ORANGE);
+                        badge(ui, crate::i18n::t("k0102"), C_ORANGE);
                         ui.label(
-                            "以下の変換では情報損失が発生します。許可した場合のみ実行します。",
+                            crate::i18n::t("k0103"),
                         );
                     });
                     ui.add_space(6.0);
                     for (_, count, desc) in &groups {
-                        ui.label(format!("・{desc} × {count}件"));
+                        ui.label(crate::i18n::tf("k0034", &[format!("{}", desc), format!("{}", count)]));
                     }
-                    ui.checkbox(&mut self.permission_detail, "詳細情報を確認（ファイル別）");
+                    ui.checkbox(&mut self.permission_detail, crate::i18n::t("k0104"));
                     if self.permission_detail {
                         egui::ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
                             for d in &details {
@@ -1934,7 +1964,7 @@ impl eframe::App for App {
                         if ui
                             .add(
                                 egui::Button::new(
-                                    egui::RichText::new("変換を許可して実行")
+                                    egui::RichText::new(crate::i18n::t("k0105"))
                                         .strong()
                                         .color(egui::Color32::WHITE),
                                 )
@@ -1947,7 +1977,7 @@ impl eframe::App for App {
                         }
                         if ui
                             .add(
-                                egui::Button::new("変換をキャンセル")
+                                egui::Button::new(crate::i18n::t("k0106"))
                                     .min_size(egui::vec2(160.0, 40.0)),
                             )
                             .clicked()
@@ -1961,8 +1991,26 @@ impl eframe::App for App {
                 self.start(true);
             } else if cancel || !open {
                 self.show_permission = false;
-                self.log = "変換をキャンセルしました（許可されていません）".into();
+                self.log = crate::i18n::t("k0107").into();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod font_tests {
+    use super::FALLBACK_FONTS;
+
+    #[test]
+    fn devanagari_fallback_includes_ttc_filename() {
+        // 実機の Nirmala UI は Nirmala.ttc（v0.5.0 の豆腐原因）
+        let nirmala = FALLBACK_FONTS.iter().find(|(n, _)| *n == "nirmala").unwrap();
+        assert!(nirmala.1.contains(&"Nirmala.ttc"));
+        // 全フォントに候補があり、重複名がない
+        let mut names: Vec<&str> = FALLBACK_FONTS.iter().map(|(n, _)| *n).collect();
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), FALLBACK_FONTS.len());
+        assert!(FALLBACK_FONTS.iter().all(|(_, c)| !c.is_empty()));
     }
 }

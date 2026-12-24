@@ -9,7 +9,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-pub const VERSION: &str = "0.4.1";
+pub const VERSION: &str = "0.5.1";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum MediaKind {
@@ -19,8 +19,8 @@ pub enum MediaKind {
 impl MediaKind {
     pub fn label(&self) -> &'static str {
         match self {
-            MediaKind::Image => "画像",
-            MediaKind::Video => "動画",
+            MediaKind::Image => crate::i18n::t("k0182"),
+            MediaKind::Video => crate::i18n::t("k0183"),
         }
     }
 }
@@ -38,13 +38,13 @@ pub enum VideoCodecChoice {
 impl VideoCodecChoice {
     pub fn label(&self) -> &'static str {
         match self {
-            VideoCodecChoice::Auto => "自動（コピー優先）",
+            VideoCodecChoice::Auto => crate::i18n::t("k0184"),
             VideoCodecChoice::H264 => "H.264",
-            VideoCodecChoice::H264Lossless => "H.264 Lossless（可逆）",
+            VideoCodecChoice::H264Lossless => crate::i18n::t("k0185"),
             VideoCodecChoice::H265 => "H.265",
-            VideoCodecChoice::H265Lossless => "H.265 Lossless（可逆）",
+            VideoCodecChoice::H265Lossless => crate::i18n::t("k0186"),
             VideoCodecChoice::Av1 => "AV1",
-            VideoCodecChoice::Av1Lossless => "AV1 Lossless（可逆）",
+            VideoCodecChoice::Av1Lossless => crate::i18n::t("k0187"),
         }
     }
     /// 複製フォルダ名に付けるコーデック名（自動はNone＝付けない）
@@ -91,9 +91,9 @@ pub enum JxlMethod {
 impl JxlMethod {
     pub fn label(&self) -> &'static str {
         match self {
-            JxlMethod::Auto => "自動（JPEGはRecompression優先）",
-            JxlMethod::JpegRecompression => "JPEG Recompression（可逆トランスコード）",
-            JxlMethod::Lossless => "通常JXL Lossless（デコード→再エンコード）",
+            JxlMethod::Auto => crate::i18n::t("k0188"),
+            JxlMethod::JpegRecompression => crate::i18n::t("k0189"),
+            JxlMethod::Lossless => crate::i18n::t("k0190"),
         }
     }
 }
@@ -119,9 +119,9 @@ pub enum OutputMode {
 impl OutputMode {
     pub fn label(&self) -> &'static str {
         match self {
-            OutputMode::Specified => "指定フォルダ",
-            OutputMode::SameFolder => "元と同じフォルダ",
-            OutputMode::DuplicateFolder => "元のフォルダを複製して出力",
+            OutputMode::Specified => crate::i18n::t("k0191"),
+            OutputMode::SameFolder => crate::i18n::t("k0192"),
+            OutputMode::DuplicateFolder => crate::i18n::t("k0193"),
         }
     }
 }
@@ -230,10 +230,19 @@ pub fn ext_lower(path: &Path) -> String {
         .unwrap_or_default()
 }
 pub fn separate_category_reason(ext: &str) -> Option<&'static str> {
-    SEPARATE_CATEGORY_EXTS
-        .iter()
-        .find(|(e, _)| *e == ext)
-        .map(|(_, r)| *r)
+    // 理由文は表示言語で返す（const表の日本語は原文保持用）
+    let key = match ext {
+        "svg" => "k0434",
+        "psd" => "k0435",
+        "psb" => "k0436",
+        "exr" => "k0437",
+        "hdr" => "k0438",
+        "dng" | "cr2" | "cr3" | "nef" | "nrw" | "arw" | "raf" | "orf" | "rw2" | "pef" => "k0439",
+        "heic" => "k0440",
+        "heif" => "k0441",
+        _ => return None,
+    };
+    Some(crate::i18n::t(key))
 }
 pub fn is_supported_input_ext(kind: MediaKind, ext: &str) -> bool {
     match kind {
@@ -335,7 +344,7 @@ impl Engine {
                 return Self::from_paths_with_dir(ff, fp, dir);
             }
         }
-        Err("ffmpeg/ffprobe が見つかりません。ffmpeg のフォルダを指定してください（本アプリはライセンス確認のため ffmpeg を同梱していません）".into())
+        Err(crate::i18n::t("k0194").into())
     }
     pub fn from_paths(ffmpeg: PathBuf, ffprobe: PathBuf) -> Result<Engine, String> {
         Self::from_paths_with_dir(ffmpeg, ffprobe, None)
@@ -391,15 +400,11 @@ pub fn run_capture(prog: &Path, args: &[&str]) -> Result<String, String> {
     let out = base_command(prog)
         .args(args)
         .output()
-        .map_err(|e| format!("{} の実行に失敗: {e}", prog.display()))?;
+        .map_err(|e| crate::i18n::tf("k0108", &[format!("{}", prog.display()), format!("{}", e)]))?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).to_string())
     } else {
-        Err(format!(
-            "{} がエラー終了: {}",
-            prog.display(),
-            String::from_utf8_lossy(&out.stderr).trim()
-        ))
+        Err(crate::i18n::tf("k0109", &[format!("{}", prog.display()), format!("{}", String::from_utf8_lossy(&out.stderr).trim())]))
     }
 }
 
@@ -407,13 +412,13 @@ pub fn run_capture_combined(prog: &Path, args: &[&str]) -> Result<String, String
     let out = base_command(prog)
         .args(args)
         .output()
-        .map_err(|e| format!("{} の実行に失敗: {e}", prog.display()))?;
+        .map_err(|e| crate::i18n::tf("k0108", &[format!("{}", prog.display()), format!("{}", e)]))?;
     let mut text = String::from_utf8_lossy(&out.stdout).to_string();
     text.push_str(&String::from_utf8_lossy(&out.stderr));
     if out.status.success() {
         Ok(text)
     } else {
-        Err(format!("{} がエラー終了: {}", prog.display(), text.trim()))
+        Err(crate::i18n::tf("k0109", &[format!("{}", prog.display()), format!("{}", text.trim())]))
     }
 }
 
@@ -510,7 +515,7 @@ pub fn chroma_subsampling_of(pix_fmt: &str) -> &'static str {
     } else if p.contains("411") || p.contains("410") {
         "4:1:1/4:1:0"
     } else if p.starts_with("gray") || p.starts_with("ya") {
-        "モノクロ（クロマなし）"
+        crate::i18n::t("k0195")
     } else if p.starts_with("rgb")
         || p.starts_with("bgr")
         || p.starts_with("argb")
@@ -518,9 +523,9 @@ pub fn chroma_subsampling_of(pix_fmt: &str) -> &'static str {
         || p.starts_with("gbr")
         || p == "pal8"
     {
-        "RGB（サブサンプリングなし）"
+        crate::i18n::t("k0196")
     } else {
-        "不明"
+        crate::i18n::t("k0197")
     }
 }
 
@@ -537,9 +542,9 @@ pub enum AudioClass {
 impl AudioClass {
     pub fn label(&self) -> &'static str {
         match self {
-            AudioClass::Lossless => "可逆音声",
-            AudioClass::Lossy => "非可逆音声",
-            AudioClass::Unknown => "可逆性不明",
+            AudioClass::Lossless => crate::i18n::t("k0198"),
+            AudioClass::Lossy => crate::i18n::t("k0199"),
+            AudioClass::Unknown => crate::i18n::t("k0200"),
         }
     }
 }
@@ -628,15 +633,12 @@ pub fn probe(engine: &Engine, path: &Path, count_frames: bool) -> Result<Probe, 
     let out = base_command(&engine.ffprobe)
         .args(&args)
         .output()
-        .map_err(|e| format!("ffprobe 実行失敗: {e}"))?;
+        .map_err(|e| crate::i18n::tf("k0110", &[format!("{}", e)]))?;
     if !out.status.success() {
-        return Err(format!(
-            "解析できません（壊れているか非対応形式の可能性）: {}",
-            String::from_utf8_lossy(&out.stderr).trim()
-        ));
+        return Err(crate::i18n::tf("k0111", &[format!("{}", String::from_utf8_lossy(&out.stderr).trim())]));
     }
     let v: serde_json::Value =
-        serde_json::from_slice(&out.stdout).map_err(|e| format!("ffprobe 出力の解析失敗: {e}"))?;
+        serde_json::from_slice(&out.stdout).map_err(|e| crate::i18n::tf("k0112", &[format!("{}", e)]))?;
     let mut p = Probe::default();
     if let Some(streams) = v.get("streams").and_then(|s| s.as_array()) {
         for s in streams {
@@ -694,7 +696,7 @@ pub fn probe(engine: &Engine, path: &Path, count_frames: bool) -> Result<Probe, 
         .map(|a| a.len())
         .unwrap_or(0);
     if p.streams.is_empty() {
-        return Err("ストリームが見つかりません（壊れているか非対応形式の可能性）".into());
+        return Err(crate::i18n::t("k0201").into());
     }
     // ffprobeがアニメーションWebP/APNGのフレーム数を返せない場合のフォールバック
     if count_frames {
@@ -770,11 +772,11 @@ pub enum RouteStage {
 impl RouteStage {
     pub fn label(&self) -> &'static str {
         match self {
-            RouteStage::Theoretical => "理論上可能・未実装",
-            RouteStage::ImplementedUnverified => "実装済み・実測未検証",
-            RouteStage::Verified => "実装済み・実測検証済み",
-            RouteStage::Impossible => "原理的に不可",
-            RouteStage::SeparateCategory => "別カテゴリ・未実装",
+            RouteStage::Theoretical => crate::i18n::t("k0202"),
+            RouteStage::ImplementedUnverified => crate::i18n::t("k0203"),
+            RouteStage::Verified => crate::i18n::t("k0204"),
+            RouteStage::Impossible => crate::i18n::t("k0205"),
+            RouteStage::SeparateCategory => crate::i18n::t("k0206"),
         }
     }
 }
@@ -911,7 +913,7 @@ pub fn routes_markdown() -> String {
             r.pixel_exact,
             r.bitstream_restore,
             r.metadata,
-            if r.size_increase_possible { "あり" } else { "なし" },
+            if r.size_increase_possible { crate::i18n::t("k0207") } else { crate::i18n::t("k0208") },
             r.stage.label(),
             r.status,
             r.verified,
@@ -1041,8 +1043,8 @@ impl Analysis {
             kind,
             in_format: ext_lower(input),
             out_format: out_format.to_string(),
-            summary: format!("非対応: {reason}"),
-            method: "実行不可".into(),
+            summary: crate::i18n::tf("k0021", &[format!("{}", reason)]),
+            method: crate::i18n::t("k0209").into(),
             losses: vec![],
             dims: vec![],
             needs_permission: false,
@@ -1055,7 +1057,7 @@ impl Analysis {
     }
     pub fn losses_label(&self) -> String {
         if self.losses.is_empty() {
-            "なし".into()
+            crate::i18n::t("k0208").into()
         } else {
             self.losses.join(" / ")
         }
@@ -1116,10 +1118,7 @@ pub fn analyze(engine: &Engine, path: &Path, kind: MediaKind, settings: &Setting
             path,
             kind,
             &settings.out_format,
-            format!(
-                ".{ext} は{}変換のTier1対応形式ではありません",
-                kind.label()
-            ),
+            crate::i18n::tf("k0113", &[format!("{}", ext), format!("{}", kind.label())]),
         );
     }
     // 画像はフレーム数を数える（アニメーション判定）。動画は数えない（重いため）。
@@ -1247,7 +1246,7 @@ fn analyze_image(
                 path,
                 MediaKind::Image,
                 &out,
-                "画像ストリームが見つかりません".into(),
+                crate::i18n::t("k0210").into(),
             )
         }
     };
@@ -1260,14 +1259,14 @@ fn analyze_image(
             path,
             &v,
             &out,
-            "同一形式コピー（再エンコードなし・バイト同一）".into(),
+            crate::i18n::t("k0211").into(),
             vec!["LOSSLESS".into()],
             vec![
-                dim("解像度", res0.clone(), res0, "保持"),
-                dim("方式優先順位", "-", priority_label(1), "保持"),
-                dim("画素・圧縮データ", "元データ", "バイト同一コピー（品質設定は適用されません）", "保持"),
-                dim("メタデータ（EXIF/XMP/IPTC/ICC）", "あり", "完全保持（同一ファイル）", "保持"),
-                dim("容量", "元サイズ", "同サイズ", "保持"),
+                dim(crate::i18n::t("k0212"), res0.clone(), res0, crate::i18n::t("k0213")),
+                dim(crate::i18n::t("k0214"), "-", priority_label(1), crate::i18n::t("k0213")),
+                dim(crate::i18n::t("k0215"), crate::i18n::t("k0216"), crate::i18n::t("k0217"), crate::i18n::t("k0213")),
+                dim(crate::i18n::t("k0218"), crate::i18n::t("k0207"), crate::i18n::t("k0219"), crate::i18n::t("k0213")),
+                dim(crate::i18n::t("k0220"), crate::i18n::t("k0221"), crate::i18n::t("k0222"), crate::i18n::t("k0213")),
             ],
             None,
             Plan { copy_file: true, ..Default::default() },
@@ -1281,25 +1280,25 @@ fn analyze_image(
                 path,
                 &v,
                 &out,
-                "方式選択が必要（JPEG Recompression不可）".into(),
+                crate::i18n::t("k0223").into(),
                 vec![],
                 vec![
-                    dim("解像度", res0.clone(), res0, "保持"),
+                    dim(crate::i18n::t("k0212"), res0.clone(), res0, crate::i18n::t("k0213")),
                     dim(
-                        "変換方式",
+                        crate::i18n::t("k0224"),
                         "JPEG",
-                        "JPEG Recompression用エンジン（cjxl）が見つかりません。通常JXL Losslessへ勝手に落とさないため実行をブロックします",
-                        "不明",
+                        crate::i18n::t("k0225"),
+                        crate::i18n::t("k0197"),
                     ),
                     dim(
-                        "選択肢",
+                        crate::i18n::t("k0226"),
                         "-",
-                        "①同梱toolsのcjxlを配置する ②方式で「通常JXL Lossless」を明示選択する",
-                        "不明",
+                        crate::i18n::t("k0227"),
+                        crate::i18n::t("k0197"),
                     ),
                 ],
                 Some(
-                    "JPEG Recompression用エンジン（cjxl）が見つかりません。通常JXL Losslessでよい場合は方式を明示選択してください"
+                    crate::i18n::t("k0228")
                         .into(),
                 ),
                 Plan::default(),
@@ -1310,24 +1309,24 @@ fn analyze_image(
             path,
             &v,
             &out,
-            "JPEG Recompression（可逆トランスコード）".into(),
+            crate::i18n::t("k0189").into(),
             vec!["LOSSLESS".into(), "PIXEL-PRESERVED".into()],
             vec![
-                dim("解像度", res0.clone(), res0, "保持"),
-                dim("方式優先順位", "-", priority_label(2), "保持"),
-                dim("画素", "JPEG圧縮データ", "JPEGの圧縮情報を保持したままJXL化（デコード再エンコードなし）", "保持"),
+                dim(crate::i18n::t("k0212"), res0.clone(), res0, crate::i18n::t("k0213")),
+                dim(crate::i18n::t("k0214"), "-", priority_label(2), crate::i18n::t("k0213")),
+                dim(crate::i18n::t("k0229"), crate::i18n::t("k0230"), crate::i18n::t("k0231"), crate::i18n::t("k0213")),
                 dim(
-                    "元JPEG完全復元",
-                    "元JPEGファイル",
+                    crate::i18n::t("k0232"),
+                    crate::i18n::t("k0233"),
                     if ctx.has_djxl {
-                        "djxlで復元しSHA256でバイト一致を検証します（画素一致とは別項目）"
+                        crate::i18n::t("k0234")
                     } else {
-                        "djxlがないため復元検証はできません（未検証として表示）"
+                        crate::i18n::t("k0235")
                     },
-                    if ctx.has_djxl { "保持" } else { "不明" },
+                    if ctx.has_djxl { crate::i18n::t("k0213") } else { crate::i18n::t("k0197") },
                 ),
-                dim("メタデータ（EXIF等）", "JPEG内", "復元データに含まれ保持（EXIF入りで実測済み）", "保持"),
-                dim("容量", "元サイズ", "通常は減少しますが、増加する場合も正常な結果として表示します", "保持"),
+                dim(crate::i18n::t("k0236"), crate::i18n::t("k0237"), crate::i18n::t("k0238"), crate::i18n::t("k0213")),
+                dim(crate::i18n::t("k0220"), crate::i18n::t("k0221"), crate::i18n::t("k0239"), crate::i18n::t("k0213")),
             ],
             None,
             Plan { jpeg_recompression: true, ..Default::default() },
@@ -1340,15 +1339,15 @@ fn analyze_image(
             path,
             &v,
             &out,
-            "方式選択が必要（RecompressionはJPEG入力のみ）".into(),
+            crate::i18n::t("k0240").into(),
             vec![],
             vec![dim(
-                "変換方式",
+                crate::i18n::t("k0224"),
                 in_fmt.clone(),
-                "JPEG RecompressionはJPEG入力専用です。通常JXL Losslessを明示選択してください",
-                "不明",
+                crate::i18n::t("k0241"),
+                crate::i18n::t("k0197"),
             )],
-            Some("JPEG RecompressionはJPEG入力のみ対応です。通常JXL Losslessを明示選択してください".into()),
+            Some(crate::i18n::t("k0242").into()),
             Plan::default(),
             p,
         );
@@ -1361,14 +1360,14 @@ fn analyze_image(
                     path,
                     &v,
                     &out,
-                    "JPEG復元（Reconstructionデータから元JPEGを復元）".into(),
+                    crate::i18n::t("k0243").into(),
                     vec!["LOSSLESS".into(), "PIXEL-PRESERVED".into()],
                     vec![
-                        dim("解像度", res0.clone(), res0, "保持"),
-                        dim("方式優先順位", "-", priority_label(2), "保持"),
-                        dim("画素・圧縮データ", "JXL内復元データ", "元JPEGをそのまま復元（再エンコードなし）", "保持"),
-                        dim("メタデータ（EXIF等）", "元JPEG内", "完全保持（元JPEGそのもの）", "保持"),
-                        dim("容量", "JXLサイズ", "元JPEGサイズに戻るため増加する場合があります（正常な結果）", "保持"),
+                        dim(crate::i18n::t("k0212"), res0.clone(), res0, crate::i18n::t("k0213")),
+                        dim(crate::i18n::t("k0214"), "-", priority_label(2), crate::i18n::t("k0213")),
+                        dim(crate::i18n::t("k0215"), crate::i18n::t("k0244"), crate::i18n::t("k0245"), crate::i18n::t("k0213")),
+                        dim(crate::i18n::t("k0236"), crate::i18n::t("k0246"), crate::i18n::t("k0247"), crate::i18n::t("k0213")),
+                        dim(crate::i18n::t("k0220"), crate::i18n::t("k0248"), crate::i18n::t("k0249"), crate::i18n::t("k0213")),
                     ],
                     None,
                     Plan { jxl_restore_jpeg: true, ..Default::default() },
@@ -1380,15 +1379,15 @@ fn analyze_image(
                     path,
                     &v,
                     &out,
-                    "方式選択が必要（JPEG復元用djxlなし）".into(),
+                    crate::i18n::t("k0250").into(),
                     vec![],
                     vec![dim(
-                        "変換方式",
-                        "JXL（JPEG復元データあり）",
-                        "djxlがないため元JPEG復元ができません。再エンコードへ勝手に落とさないためブロックします",
-                        "不明",
+                        crate::i18n::t("k0224"),
+                        crate::i18n::t("k0251"),
+                        crate::i18n::t("k0252"),
+                        crate::i18n::t("k0197"),
                     )],
-                    Some("JPEG復元データがありますがdjxlが見つかりません。同梱toolsを配置してください".into()),
+                    Some(crate::i18n::t("k0253").into()),
                     Plan::default(),
                     p,
                 );
@@ -1408,17 +1407,17 @@ fn analyze_image(
             path,
             &v,
             &out,
-            "cjxl Lossless（アニメーション全フレーム保持）".into(),
+            crate::i18n::t("k0254").into(),
             vec!["UNKNOWN".into()],
             vec![
-                dim("解像度", res0.clone(), res0, "保持"),
-                dim("方式優先順位", "-", priority_label(4), "保持"),
-                dim("フレーム", format!("{frames0}フレーム"), format!("{frames0}フレーム保持を試みる（変換後にjxlinfoで検証）"), "保持"),
-                dim("フレーム表示時間", "あり", "保持を試みる（変換後にjxlinfoで検証。APNGでは実測で一致）", "不明"),
-                dim("ループ回数", "あり", "保持されない場合があります（APNG実測: 3回→無限。変換後に復元APNGで検証）", "損失の可能性"),
-                dim("フレーム合成・ブレンド", "dispose/blend指定", "全面フレームへ合成済みの表現に変換される場合があります（合成結果の画素で判定。丸め差で最大±1程度異なる場合あり）", "不明"),
-                dim("メタデータ", "あり", "保持保証なし", "損失の可能性"),
-                dim("容量", "元サイズ", "増加する場合も正常な結果として表示します", "保持"),
+                dim(crate::i18n::t("k0212"), res0.clone(), res0, crate::i18n::t("k0213")),
+                dim(crate::i18n::t("k0214"), "-", priority_label(4), crate::i18n::t("k0213")),
+                dim(crate::i18n::t("k0255"), crate::i18n::tf("k0114", &[format!("{}", frames0)]), crate::i18n::tf("k0115", &[format!("{}", frames0)]), crate::i18n::t("k0213")),
+                dim(crate::i18n::t("k0256"), crate::i18n::t("k0207"), crate::i18n::t("k0257"), crate::i18n::t("k0197")),
+                dim(crate::i18n::t("k0258"), crate::i18n::t("k0207"), crate::i18n::t("k0259"), crate::i18n::t("k0260")),
+                dim(crate::i18n::t("k0261"), crate::i18n::t("k0262"), crate::i18n::t("k0263"), crate::i18n::t("k0197")),
+                dim(crate::i18n::t("k0264"), crate::i18n::t("k0207"), crate::i18n::t("k0265"), crate::i18n::t("k0260")),
+                dim(crate::i18n::t("k0220"), crate::i18n::t("k0221"), crate::i18n::t("k0266"), crate::i18n::t("k0213")),
             ],
             None,
             Plan { cjxl_lossless: true, ..Default::default() },
@@ -1431,7 +1430,7 @@ fn analyze_image(
                 path,
                 MediaKind::Image,
                 &out,
-                format!("この ffmpeg には {enc} エンコーダがありません"),
+                crate::i18n::tf("k0116", &[format!("{}", enc)]),
             );
         }
     }
@@ -1446,15 +1445,15 @@ fn analyze_image(
         v.width.unwrap_or(0),
         v.height.unwrap_or(0)
     );
-    dims.push(dim("解像度", res.clone(), res, "保持"));
+    dims.push(dim(crate::i18n::t("k0212"), res.clone(), res, crate::i18n::t("k0213")));
     dims.push(dim(
-        "ピクセル形式",
-        v.pix_fmt.clone().unwrap_or_else(|| "不明".into()),
-        "出力形式に合わせて変換",
+        crate::i18n::t("k0267"),
+        v.pix_fmt.clone().unwrap_or_else(|| crate::i18n::t("k0197").into()),
+        crate::i18n::t("k0268"),
         if out == "jpg" || out == "gif" || out == "avif" {
-            "損失"
+            crate::i18n::t("k0269")
         } else {
-            "保持"
+            crate::i18n::t("k0213")
         },
     ));
 
@@ -1464,37 +1463,34 @@ fn analyze_image(
             if alpha {
                 push_loss(&mut losses, "ALPHA-LOSS");
                 dims.push(dim(
-                    "透明度",
-                    "あり",
-                    format!(
-                        "削除（背景{}で合成）",
-                        if settings.bg_white { "白" } else { "黒" }
-                    ),
-                    "損失",
+                    crate::i18n::t("k0270"),
+                    crate::i18n::t("k0207"),
+                    crate::i18n::tf("k0117", &[format!("{}", if settings.bg_white { crate::i18n::t("k0430") } else { crate::i18n::t("k0431") })]),
+                    crate::i18n::t("k0269"),
                 ));
             } else {
-                dims.push(dim("透明度", "なし", "なし", "保持"));
+                dims.push(dim(crate::i18n::t("k0270"), crate::i18n::t("k0208"), crate::i18n::t("k0208"), crate::i18n::t("k0213")));
             }
         }
         "avif" => {
             if alpha {
                 push_loss(&mut losses, "ALPHA-LOSS");
                 dims.push(dim(
-                    "透明度",
-                    "あり",
-                    "保持不可（ffmpegのAVIF経路ではアルファが落ちる）",
-                    "損失",
+                    crate::i18n::t("k0270"),
+                    crate::i18n::t("k0207"),
+                    crate::i18n::t("k0271"),
+                    crate::i18n::t("k0269"),
                 ));
             } else {
-                dims.push(dim("透明度", "なし", "なし", "保持"));
+                dims.push(dim(crate::i18n::t("k0270"), crate::i18n::t("k0208"), crate::i18n::t("k0208"), crate::i18n::t("k0213")));
             }
         }
         "gif" => {
             dims.push(dim(
-                "透明度",
-                if alpha { "あり" } else { "なし" },
-                "1bit透明のみ（半透明は失われる）",
-                if alpha { "損失の可能性" } else { "保持" },
+                crate::i18n::t("k0270"),
+                if alpha { crate::i18n::t("k0207") } else { crate::i18n::t("k0208") },
+                crate::i18n::t("k0272"),
+                if alpha { crate::i18n::t("k0260") } else { crate::i18n::t("k0213") },
             ));
             if alpha {
                 push_loss(&mut losses, "ALPHA-LOSS");
@@ -1502,10 +1498,10 @@ fn analyze_image(
         }
         "bmp" => {
             dims.push(dim(
-                "透明度",
-                if alpha { "あり" } else { "なし" },
-                "32bit BMPとして保存（読み手により無視される場合あり）",
-                if alpha { "不明" } else { "保持" },
+                crate::i18n::t("k0270"),
+                if alpha { crate::i18n::t("k0207") } else { crate::i18n::t("k0208") },
+                crate::i18n::t("k0273"),
+                if alpha { crate::i18n::t("k0197") } else { crate::i18n::t("k0213") },
             ));
             if alpha {
                 push_loss(&mut losses, "UNKNOWN");
@@ -1513,10 +1509,10 @@ fn analyze_image(
         }
         _ => {
             dims.push(dim(
-                "透明度",
-                if alpha { "あり" } else { "なし" },
-                if alpha { "保持" } else { "なし" },
-                "保持",
+                crate::i18n::t("k0270"),
+                if alpha { crate::i18n::t("k0207") } else { crate::i18n::t("k0208") },
+                if alpha { crate::i18n::t("k0213") } else { crate::i18n::t("k0208") },
+                crate::i18n::t("k0213"),
             ));
         }
     }
@@ -1530,17 +1526,17 @@ fn analyze_image(
     if depth > out_depth_cap {
         push_loss(&mut losses, "BIT-DEPTH-LOSS");
         dims.push(dim(
-            "ビット深度",
+            crate::i18n::t("k0274"),
             format!("{depth}bit"),
             format!("{out_depth_cap}bit"),
-            "損失",
+            crate::i18n::t("k0269"),
         ));
     } else {
         dims.push(dim(
-            "ビット深度",
+            crate::i18n::t("k0274"),
             format!("{depth}bit"),
             format!("{depth}bit"),
-            "保持",
+            crate::i18n::t("k0213"),
         ));
     }
 
@@ -1549,87 +1545,87 @@ fn analyze_image(
         match out.as_str() {
             "webp" | "gif" => {
                 dims.push(dim(
-                    "フレーム",
-                    format!("{frames}フレーム"),
-                    format!("{frames}フレーム（全フレーム保持を試みる）"),
-                    "保持",
+                    crate::i18n::t("k0255"),
+                    crate::i18n::tf("k0114", &[format!("{}", frames)]),
+                    crate::i18n::tf("k0118", &[format!("{}", frames)]),
+                    crate::i18n::t("k0213"),
                 ));
                 dims.push(dim(
-                    "フレーム表示時間・ループ",
-                    "あり",
-                    "保持を試みるが量子化でずれる場合あり",
-                    "不明",
+                    crate::i18n::t("k0275"),
+                    crate::i18n::t("k0207"),
+                    crate::i18n::t("k0276"),
+                    crate::i18n::t("k0197"),
                 ));
                 push_loss(&mut losses, "UNKNOWN");
             }
             _ => {
                 push_loss(&mut losses, "FRAME-LOSS");
                 dims.push(dim(
-                    "フレーム",
-                    format!("{frames}フレーム"),
-                    "1フレーム（先頭のみ）",
-                    "損失",
+                    crate::i18n::t("k0255"),
+                    crate::i18n::tf("k0114", &[format!("{}", frames)]),
+                    crate::i18n::t("k0277"),
+                    crate::i18n::t("k0269"),
                 ));
             }
         }
     } else {
-        dims.push(dim("フレーム", "1フレーム", "1フレーム", "保持"));
+        dims.push(dim(crate::i18n::t("k0255"), crate::i18n::t("k0278"), crate::i18n::t("k0278"), crate::i18n::t("k0213")));
     }
 
     // 圧縮方式
     let method = match out.as_str() {
         "jpg" => {
             push_loss(&mut losses, "LOSSY");
-            format!("JPEG再圧縮（品質{}）", settings.jpg_quality)
+            crate::i18n::tf("k0119", &[format!("{}", settings.jpg_quality)])
         }
         "gif" => {
             push_loss(&mut losses, "LOSSY");
             push_loss(&mut losses, "COLOR-LOSS");
-            "GIFパレット量子化（256色）".into()
+            crate::i18n::t("k0279").into()
         }
         "avif" => {
             push_loss(&mut losses, "LOSSY");
             push_loss(&mut losses, "COLOR-LOSS");
-            "AV1静止画（高品質CRF12、RGB→YUV変換で色が変化しうる）".into()
+            crate::i18n::t("k0280").into()
         }
         "webp" => "WebP Lossless".into(),
         "jxl" => {
             if alpha {
                 push_loss(&mut losses, "UNKNOWN");
-                "通常JXL Lossless（デコード→再エンコード、アルファ付きは画素値が微小変化する場合あり）".into()
+                crate::i18n::t("k0281").into()
             } else {
-                "通常JXL Lossless（デコード→再エンコード）".into()
+                crate::i18n::t("k0190").into()
             }
         }
-        "png" => "PNG可逆圧縮".into(),
-        "tiff" => "TIFF可逆保存".into(),
-        "bmp" => "BMP保存".into(),
-        _ => "変換".into(),
+        "png" => crate::i18n::t("k0282").into(),
+        "tiff" => crate::i18n::t("k0283").into(),
+        "bmp" => crate::i18n::t("k0284").into(),
+        _ => crate::i18n::t("k0285").into(),
     };
     dims.push(dim(
-        "圧縮方式",
+        crate::i18n::t("k0286"),
         v.codec_name.clone(),
         method.clone(),
         if losses.iter().any(|l| l == "LOSSY") {
-            "損失"
+            crate::i18n::t("k0269")
         } else {
-            "保持"
+            crate::i18n::t("k0213")
         },
     ));
 
     // 色空間・メタデータ
     dims.push(dim(
-        "色空間",
-        v.color_space.clone().unwrap_or_else(|| "不明".into()),
-        "保持保証なし（ICC含む）",
-        "損失の可能性",
+        crate::i18n::t("k0287"),
+        v.color_space.clone().unwrap_or_else(|| crate::i18n::t("k0197").into()),
+        crate::i18n::t("k0288"),
+        crate::i18n::t("k0260"),
     ));
     push_loss(&mut losses, "METADATA-LOSS");
     dims.push(dim(
-        "メタデータ（EXIF/XMP/IPTC/ICC）",
-        "存在する可能性",
-        "一部のみ移行を試みるが保持保証なし",
-        "損失の可能性",
+        crate::i18n::t("k0218"),
+        crate::i18n::t("k0289"),
+        crate::i18n::t("k0290"),
+        crate::i18n::t("k0260"),
     ));
 
     // 画素保持ラベル
@@ -1662,7 +1658,7 @@ fn analyze_image(
             v.codec_name,
             format!("{}x{}", v.width.unwrap_or(0), v.height.unwrap_or(0)),
             if animated {
-                format!("{frames}フレーム")
+                crate::i18n::tf("k0114", &[format!("{}", frames)])
             } else {
                 String::new()
             },
@@ -1722,7 +1718,7 @@ fn analyze_video(
                 path,
                 MediaKind::Video,
                 &out,
-                "映像ストリームが見つかりません".into(),
+                crate::i18n::t("k0291").into(),
             )
         }
     };
@@ -1741,14 +1737,14 @@ fn analyze_video(
             in_format: format!("{}/{}", p.format_name, v.codec_name),
             out_format: out.clone(),
             summary: format!("{} {} -> {}", v.codec_name, res0, out.to_uppercase()),
-            method: "同一形式コピー（再エンコード・Remuxなし・バイト同一）".into(),
+            method: crate::i18n::t("k0292").into(),
             losses: vec!["LOSSLESS".into()],
             dims: vec![
-                dim("解像度", res0.clone(), res0, "保持"),
-                dim("方式優先順位", "-", priority_label(1), "保持"),
-                dim("映像・音声・字幕・チャプター", "全ストリーム", "バイト同一コピーで完全保持", "保持"),
-                dim("メタデータ", "あり", "完全保持（同一ファイル）", "保持"),
-                dim("容量", "元サイズ", "同サイズ", "保持"),
+                dim(crate::i18n::t("k0212"), res0.clone(), res0, crate::i18n::t("k0213")),
+                dim(crate::i18n::t("k0214"), "-", priority_label(1), crate::i18n::t("k0213")),
+                dim(crate::i18n::t("k0293"), crate::i18n::t("k0294"), crate::i18n::t("k0295"), crate::i18n::t("k0213")),
+                dim(crate::i18n::t("k0264"), crate::i18n::t("k0207"), crate::i18n::t("k0219"), crate::i18n::t("k0213")),
+                dim(crate::i18n::t("k0220"), crate::i18n::t("k0221"), crate::i18n::t("k0222"), crate::i18n::t("k0213")),
             ],
             needs_permission: false,
             unsupported: None,
@@ -1766,10 +1762,7 @@ fn analyze_video(
                     path,
                     MediaKind::Video,
                     &out,
-                    format!(
-                        "WebMには{}を格納できません（VP8/VP9/AV1のみ）。コーデックをAV1か自動にしてください",
-                        settings.video_codec.label()
-                    ),
+                    crate::i18n::tf("k0120", &[format!("{}", settings.video_codec.label())]),
                 );
             }
         }
@@ -1779,7 +1772,7 @@ fn analyze_video(
             path,
             MediaKind::Video,
             &out,
-            "MOVへのAV1格納は互換性が不安定なため未対応です（MP4/MKV/WebMを使ってください）".into(),
+            crate::i18n::t("k0296").into(),
         );
     }
 
@@ -1820,7 +1813,7 @@ fn analyze_video(
                 path,
                 MediaKind::Video,
                 &out,
-                format!("この ffmpeg には {enc_name} エンコーダがありません"),
+                crate::i18n::tf("k0116", &[format!("{}", enc_name)]),
             );
         }
     }
@@ -1828,30 +1821,28 @@ fn analyze_video(
     plan.video_lossless = encode_to.is_some() && settings.video_codec.is_lossless();
 
     let res = format!("{}x{}", v.width.unwrap_or(0), v.height.unwrap_or(0));
-    dims.push(dim("解像度", res.clone(), res, "保持"));
+    dims.push(dim(crate::i18n::t("k0212"), res.clone(), res, crate::i18n::t("k0213")));
     let fps_s = v
         .fps()
         .map(|f| format!("{f:.3}fps"))
-        .unwrap_or_else(|| "不明".into());
-    dims.push(dim("フレームレート", fps_s.clone(), fps_s, "保持"));
+        .unwrap_or_else(|| crate::i18n::t("k0197").into());
+    dims.push(dim(crate::i18n::t("k0297"), fps_s.clone(), fps_s, crate::i18n::t("k0213")));
 
     if let Some(enc) = &encode_to {
         if plan.video_lossless {
             push_loss(&mut losses, "LOSSLESS");
             dims.push(dim(
-                "映像コーデック",
+                crate::i18n::t("k0298"),
                 v.codec_name.clone(),
-                format!(
-                    "{enc} Lossless再エンコード（可逆、デコード後画素は完全一致を検証）"
-                ),
-                "保持",
+                crate::i18n::tf("k0121", &[format!("{}", enc)]),
+                crate::i18n::t("k0213"),
             ));
-            dims.push(dim("方式優先順位", "-", priority_label(4), "保持"));
+            dims.push(dim(crate::i18n::t("k0214"), "-", priority_label(4), crate::i18n::t("k0213")));
             dims.push(dim(
-                "容量",
-                "元サイズ",
-                "Losslessのため容量が増加する可能性があります（増加しても正常な結果として表示）",
-                "保持",
+                crate::i18n::t("k0220"),
+                crate::i18n::t("k0221"),
+                crate::i18n::t("k0299"),
+                crate::i18n::t("k0213"),
             ));
         } else {
             push_loss(&mut losses, "LOSSY");
@@ -1861,40 +1852,40 @@ fn analyze_video(
                 _ => settings.crf_av1,
             };
             dims.push(dim(
-                "映像コーデック",
+                crate::i18n::t("k0298"),
                 v.codec_name.clone(),
-                format!("{enc} 再エンコード（CRF{crf}）"),
-                "損失",
+                crate::i18n::tf("k0122", &[format!("{}", enc), format!("{}", crf)]),
+                crate::i18n::t("k0269"),
             ));
-            dims.push(dim("方式優先順位", "-", priority_label(5), "損失"));
+            dims.push(dim(crate::i18n::t("k0214"), "-", priority_label(5), crate::i18n::t("k0269")));
         }
         if enc != &v.codec_name {
             dims.push(dim(
-                "ビットストリーム直接変換",
+                crate::i18n::t("k0300"),
                 format!("{}→{}", v.codec_name, enc),
-                "コーデック間の直接変換は一般に存在しないため、再エンコードが必要です",
-                "不明",
+                crate::i18n::t("k0301"),
+                crate::i18n::t("k0197"),
             ));
         }
         if v.has_alpha() {
             push_loss(&mut losses, "ALPHA-LOSS");
-            dims.push(dim("映像アルファ", "あり", "削除", "損失"));
+            dims.push(dim(crate::i18n::t("k0302"), crate::i18n::t("k0207"), crate::i18n::t("k0303"), crate::i18n::t("k0269")));
         }
         let depth = v.bit_depth();
         if depth > 8 && enc == "h264" {
             push_loss(&mut losses, "BIT-DEPTH-LOSS");
             dims.push(dim(
-                "ビット深度",
+                crate::i18n::t("k0274"),
                 format!("{depth}bit"),
                 "8bit（libx264）",
-                "損失",
+                crate::i18n::t("k0269"),
             ));
         } else {
             dims.push(dim(
-                "ビット深度",
+                crate::i18n::t("k0274"),
                 format!("{depth}bit"),
                 format!("{depth}bit"),
-                "保持",
+                crate::i18n::t("k0213"),
             ));
         }
         // ピクセルフォーマット・クロマ（Losslessでも変換が挟まれば画素保持の範囲が変わる）
@@ -1905,76 +1896,74 @@ fn analyze_video(
         } else {
             "yuv420p"
         };
-        let in_pix = v.pix_fmt.clone().unwrap_or_else(|| "不明".into());
+        let in_pix = v.pix_fmt.clone().unwrap_or_else(|| crate::i18n::t("k0197").into());
         let chroma_in = v.chroma_subsampling();
         let chroma_out = chroma_subsampling_of(enc_pix_fmt);
-        if plan.video_lossless && chroma_in != chroma_out && chroma_in != "不明" {
+        if plan.video_lossless && chroma_in != chroma_out && chroma_in != crate::i18n::t("k0197") {
             push_loss(&mut losses, "COLOR-LOSS");
             dims.push(dim(
-                "ピクセルフォーマット・クロマ",
+                crate::i18n::t("k0304"),
                 format!("{in_pix}（{chroma_in}）"),
-                format!(
-                    "{enc_pix_fmt}（{chroma_out}）へ変換されます。Losslessは変換後の画素に対する可逆であり、元のクロマ情報は保持されません"
-                ),
-                "損失",
+                crate::i18n::tf("k0123", &[format!("{}", enc_pix_fmt), format!("{}", chroma_out)]),
+                crate::i18n::t("k0269"),
             ));
         } else {
             dims.push(dim(
-                "ピクセルフォーマット・クロマ",
+                crate::i18n::t("k0304"),
                 format!("{in_pix}（{chroma_in}）"),
                 format!("{enc_pix_fmt}（{chroma_out}）"),
-                if in_pix == enc_pix_fmt { "保持" } else { "不明" },
+                if in_pix == enc_pix_fmt { crate::i18n::t("k0213") } else { crate::i18n::t("k0197") },
             ));
         }
         dims.push(dim(
-            "色範囲",
+            crate::i18n::t("k0305"),
             tag_label(v.color_range.as_deref()),
-            "タグ移行を試みる（変換後に項目別判定）",
-            "不明",
+            crate::i18n::t("k0306"),
+            crate::i18n::t("k0197"),
         ));
         if v.is_hdr() && !plan.video_lossless {
             push_loss(&mut losses, "HDR-LOSS");
             push_loss(&mut losses, "UNKNOWN");
             dims.push(dim(
-                "HDR情報",
+                crate::i18n::t("k0307"),
                 v.color_transfer.clone().unwrap_or_default(),
-                "保持を試みるが保証なし（Dolby Vision/HDR10+動的メタデータは保持不可）",
-                "不明",
+                crate::i18n::t("k0308"),
+                crate::i18n::t("k0197"),
             ));
         }
         dims.push(dim(
-            "色空間",
+            crate::i18n::t("k0287"),
             format!(
                 "{}/{}/{}",
                 v.color_primaries.clone().unwrap_or_else(|| "?".into()),
                 v.color_transfer.clone().unwrap_or_else(|| "?".into()),
                 v.color_space.clone().unwrap_or_else(|| "?".into())
             ),
-            "タグ移行を試みる",
-            "不明",
+            crate::i18n::t("k0309"),
+            crate::i18n::t("k0197"),
         ));
         if !plan.video_lossless {
             push_loss(&mut losses, "UNKNOWN");
         }
     } else {
         dims.push(dim(
-            "映像コーデック",
+            crate::i18n::t("k0298"),
             v.codec_name.clone(),
-            format!("{} ストリームコピー（再エンコードなし）", v.codec_name),
-            "保持",
+            crate::i18n::tf("k0124", &[format!("{}", v.codec_name)]),
+            crate::i18n::t("k0213"),
         ));
         dims.push(dim(
-            "ビット深度",
+            crate::i18n::t("k0274"),
             format!("{}bit", v.bit_depth()),
             format!("{}bit", v.bit_depth()),
-            "保持",
+            crate::i18n::t("k0213"),
         ));
         if v.is_hdr() {
             dims.push(dim(
-                "HDR情報",
+                crate::i18n::t("k0307"),
                 v.color_transfer.clone().unwrap_or_default(),
-                "ストリームコピーで保持（コンテナ側メタデータは要確認）",
-                "保持",
+                crate::i18n::t("k0310"),
+                crate::i18n::t("k0213"),
             ));
         }
     }
@@ -2013,7 +2002,7 @@ fn analyze_video(
             *act == AudioAction::Alac && classify_audio_codec(&a.codec_name) == AudioClass::Unknown
         });
     if audios.is_empty() {
-        dims.push(dim("音声", "なし", "なし", "保持"));
+        dims.push(dim(crate::i18n::t("k0311"), crate::i18n::t("k0208"), crate::i18n::t("k0208"), crate::i18n::t("k0213")));
     } else {
         for (a, act) in audios.iter().zip(plan.audio_actions.iter()) {
             let class = classify_audio_codec(&a.codec_name);
@@ -2026,36 +2015,36 @@ fn analyze_video(
             );
             let (after, status): (String, &str) = match act {
                 AudioAction::Copy => (
-                    "Stream Copy（再エンコードなし、ビットストリーム保持）".into(),
-                    "保持",
+                    crate::i18n::t("k0312").into(),
+                    crate::i18n::t("k0213"),
                 ),
                 AudioAction::Alac => match class {
                     AudioClass::Lossless => (
-                        "ALAC可逆トランスコード（可逆変換。音声サンプル完全保持を変換後に検証。容量増加の可能性あり）"
+                        crate::i18n::t("k0313")
                             .into(),
-                        "保持",
+                        crate::i18n::t("k0213"),
                     ),
                     AudioClass::Lossy => (
-                        "ALAC再符号化（非可逆音源からの再符号化。デコード後のサンプルは完全保持しますが、音源で失われた情報は戻りません。可逆変換ではありません。容量増加の可能性あり）"
+                        crate::i18n::t("k0314")
                             .into(),
-                        "不明",
+                        crate::i18n::t("k0197"),
                     ),
                     AudioClass::Unknown => (
-                        "ALAC再符号化（音源の可逆性が判定できないため可逆変換とは表示しません。デコード後サンプルは完全保持）"
+                        crate::i18n::t("k0315")
                             .into(),
-                        "不明",
+                        crate::i18n::t("k0197"),
                     ),
                 },
                 AudioAction::Opus => (
-                    "Opus再エンコード（非可逆。チャンネル数・サンプリングレートは維持）".into(),
-                    "損失",
+                    crate::i18n::t("k0316").into(),
+                    crate::i18n::t("k0269"),
                 ),
                 AudioAction::Aac => (
-                    "AAC再エンコード（非可逆。チャンネル数・サンプリングレートは維持）".into(),
-                    "損失",
+                    crate::i18n::t("k0317").into(),
+                    crate::i18n::t("k0269"),
                 ),
             };
-            dims.push(dim("音声", before, after, status));
+            dims.push(dim(crate::i18n::t("k0311"), before, after, status));
         }
         if plan
             .audio_actions
@@ -2098,36 +2087,36 @@ fn analyze_video(
         let desc: Vec<String> = subs.iter().map(|s| s.codec_name.clone()).collect();
         match plan.subtitle {
             SubAction::Copy => dims.push(dim(
-                "字幕",
+                crate::i18n::t("k0318"),
                 desc.join(", "),
-                "ストリームコピー",
-                "保持",
+                crate::i18n::t("k0319"),
+                crate::i18n::t("k0213"),
             )),
             SubAction::MovText => {
                 push_loss(&mut losses, "METADATA-LOSS");
                 dims.push(dim(
-                    "字幕",
+                    crate::i18n::t("k0318"),
                     desc.join(", "),
-                    "mov_textへ変換（装飾・フォント指定は失われる）",
-                    "損失",
+                    crate::i18n::t("k0320"),
+                    crate::i18n::t("k0269"),
                 ));
             }
             SubAction::WebVtt => {
                 push_loss(&mut losses, "METADATA-LOSS");
                 dims.push(dim(
-                    "字幕",
+                    crate::i18n::t("k0318"),
                     desc.join(", "),
-                    "WebVTTへ変換（装飾は失われる場合あり）",
-                    "損失",
+                    crate::i18n::t("k0321"),
+                    crate::i18n::t("k0269"),
                 ));
             }
             SubAction::Drop => {
                 push_loss(&mut losses, "METADATA-LOSS");
                 dims.push(dim(
-                    "字幕",
+                    crate::i18n::t("k0318"),
                     desc.join(", "),
-                    "削除（画像字幕はテキストへ変換不可）",
-                    "損失",
+                    crate::i18n::t("k0322"),
+                    crate::i18n::t("k0269"),
                 ));
             }
             SubAction::None => {}
@@ -2141,17 +2130,17 @@ fn analyze_video(
         if plan.drop_attachments {
             push_loss(&mut losses, "METADATA-LOSS");
             dims.push(dim(
-                "添付ファイル",
-                format!("{}件", atts.len()),
-                "削除（このコンテナでは保持不可）",
-                "損失",
+                crate::i18n::t("k0323"),
+                crate::i18n::tf("k0125", &[format!("{}", atts.len())]),
+                crate::i18n::t("k0324"),
+                crate::i18n::t("k0269"),
             ));
         } else {
             dims.push(dim(
-                "添付ファイル",
-                format!("{}件", atts.len()),
-                "保持",
-                "保持",
+                crate::i18n::t("k0323"),
+                crate::i18n::tf("k0125", &[format!("{}", atts.len())]),
+                crate::i18n::t("k0213"),
+                crate::i18n::t("k0213"),
             ));
         }
     }
@@ -2159,17 +2148,17 @@ fn analyze_video(
         if out == "webm" {
             push_loss(&mut losses, "METADATA-LOSS");
             dims.push(dim(
-                "チャプター",
-                format!("{}件", p.chapters),
-                "削除（WebMでは保持不可）",
-                "損失",
+                crate::i18n::t("k0325"),
+                crate::i18n::tf("k0125", &[format!("{}", p.chapters)]),
+                crate::i18n::t("k0326"),
+                crate::i18n::t("k0269"),
             ));
         } else {
             dims.push(dim(
-                "チャプター",
-                format!("{}件", p.chapters),
-                "保持を試みる",
-                "保持",
+                crate::i18n::t("k0325"),
+                crate::i18n::tf("k0125", &[format!("{}", p.chapters)]),
+                crate::i18n::t("k0327"),
+                crate::i18n::t("k0213"),
             ));
         }
     }
@@ -2182,17 +2171,17 @@ fn analyze_video(
     if data_streams > 0 {
         push_loss(&mut losses, "METADATA-LOSS");
         dims.push(dim(
-            "データストリーム",
-            format!("{data_streams}件"),
-            "削除（保持不可）",
-            "損失",
+            crate::i18n::t("k0328"),
+            crate::i18n::tf("k0125", &[format!("{}", data_streams)]),
+            crate::i18n::t("k0329"),
+            crate::i18n::t("k0269"),
         ));
     }
     dims.push(dim(
-        "メタデータ",
-        "あり",
-        "移行を試みるがコンテナ固有情報は保持保証なし",
-        "損失の可能性",
+        crate::i18n::t("k0264"),
+        crate::i18n::t("k0207"),
+        crate::i18n::t("k0330"),
+        crate::i18n::t("k0260"),
     ));
     // Remuxでもコンテナ固有情報は変わるため、純粋なREMUX表示は他損失がない場合のみ
     let pure_remux = plan.video_encode.is_none()
@@ -2208,32 +2197,32 @@ fn analyze_video(
     }
 
     let method = if plan.video_encode.is_none() && !plan.audio_reencode {
-        "Remux（ストリームコピー）".to_string()
+        crate::i18n::t("k0331").to_string()
     } else if let Some(enc) = &plan.video_encode {
         format!(
             "{}（{}）{}",
             if plan.video_lossless {
-                "映像Lossless再エンコード"
+                crate::i18n::t("k0332")
             } else {
-                "映像再エンコード"
+                crate::i18n::t("k0333")
             },
             enc,
             if plan.audio_alac_lossy_source || plan.audio_alac_unknown_source {
-                "＋音声ALAC（非可逆音源からの再符号化）"
+                crate::i18n::t("k0334")
             } else if plan.audio_lossless_encode {
-                "＋音声ALAC可逆"
+                crate::i18n::t("k0335")
             } else if plan.audio_reencode {
-                "＋音声再エンコード"
+                crate::i18n::t("k0336")
             } else {
-                "＋音声コピー"
+                crate::i18n::t("k0337")
             }
         )
     } else if plan.audio_alac_lossy_source || plan.audio_alac_unknown_source {
-        "映像コピー＋音声ALAC（非可逆音源からの再符号化）".to_string()
+        crate::i18n::t("k0338").to_string()
     } else if plan.audio_lossless_encode {
-        "映像コピー＋音声ALAC可逆トランスコード".to_string()
+        crate::i18n::t("k0339").to_string()
     } else {
-        "映像コピー＋音声再エンコード".to_string()
+        crate::i18n::t("k0340").to_string()
     };
     plan.method = method.clone();
     let needs = needs_permission(&losses);
@@ -2295,16 +2284,10 @@ pub fn duplicate_output_root(
         .map(|n| n.to_string_lossy().to_string())
         .filter(|n| !n.is_empty())
         .ok_or_else(|| {
-            format!(
-                "複製元のフォルダ名が分かりません: {}",
-                root.display()
-            )
+            crate::i18n::tf("k0126", &[format!("{}", root.display())])
         })?;
     let parent = root.parent().ok_or_else(|| {
-        format!(
-            "複製先を作る親フォルダがありません（ドライブ直下等）: {}",
-            root.display()
-        )
+        crate::i18n::tf("k0127", &[format!("{}", root.display())])
     })?;
     Ok(parent.join(format!("{name} {}", duplicate_suffix(kind, settings))))
 }
@@ -2348,14 +2331,14 @@ pub fn resolve_output_ex(
             input
                 .parent()
                 .map(|p| p.to_path_buf())
-                .ok_or("入力ファイルのフォルダが分かりません")?,
+                .ok_or(crate::i18n::t("k0341"))?,
             settings.preserve_structure,
         ),
         OutputMode::Specified => (
             settings
                 .output_dir
                 .clone()
-                .ok_or("出力先フォルダが指定されていません")?,
+                .ok_or(crate::i18n::t("k0342"))?,
             settings.preserve_structure,
         ),
         OutputMode::DuplicateFolder => {
@@ -2364,7 +2347,7 @@ pub fn resolve_output_ex(
                 None => input
                     .parent()
                     .map(|p| p.to_path_buf())
-                    .ok_or("入力ファイルのフォルダが分かりません")?,
+                    .ok_or(crate::i18n::t("k0341"))?,
             };
             (duplicate_output_root(&root, kind, settings)?, settings.preserve_structure)
         }
@@ -2395,7 +2378,7 @@ pub fn resolve_output_ex(
             Collision::Skip => Ok(None),
             Collision::Rename => Ok(Some(unique_path(&dir, &stem, &ext))),
             Collision::Overwrite => Err(
-                "出力先が元ファイルと同じです。元ファイルへの上書きは禁止しています".into(),
+                crate::i18n::t("k0343").into(),
             ),
         };
     }
@@ -2447,7 +2430,7 @@ pub fn replicate_non_targets(
                 output: dup_root.to_string_lossy().into(),
                 size: 0,
                 hash_match: false,
-                note: "複製先が元フォルダ内のため対象外コピーを中止".into(),
+                note: crate::i18n::t("k0344").into(),
             });
             return records;
         }
@@ -2517,7 +2500,7 @@ pub fn replicate_non_targets(
                             output: dest.to_string_lossy().into(),
                             size: 0,
                             hash_match: false,
-                            note: "同名のためスキップ".into(),
+                            note: crate::i18n::t("k0345").into(),
                         });
                         continue;
                     }
@@ -2556,7 +2539,7 @@ pub fn replicate_non_targets(
                         note: if hash_match {
                             String::new()
                         } else {
-                            "コピー後のハッシュ不一致".into()
+                            crate::i18n::t("k0346").into()
                         },
                     });
                 }
@@ -2565,7 +2548,7 @@ pub fn replicate_non_targets(
                     output: dest.to_string_lossy().into(),
                     size: 0,
                     hash_match: false,
-                    note: format!("コピー失敗: {e}"),
+                    note: crate::i18n::tf("k0128", &[format!("{}", e)]),
                 }),
             }
         }
@@ -2668,7 +2651,7 @@ pub fn scan_folder(
                     let reason = separate_category_reason(&ext)
                         .map(|r| r.to_string())
                         .unwrap_or_else(|| {
-                            format!(".{ext} は{}変換のTier1対応形式ではありません", kind.label())
+                            crate::i18n::tf("k0113", &[format!("{}", ext), format!("{}", kind.label())])
                         });
                     out.push(ScanItem {
                         path,
@@ -2732,15 +2715,15 @@ fn tag_verdict(a: Option<&str>, b: Option<&str>) -> &'static str {
         }
     };
     match (norm(a), norm(b)) {
-        (Some(x), Some(y)) if x == y => "一致",
-        (Some(_), Some(_)) => "不一致",
-        _ => "不明",
+        (Some(x), Some(y)) if x == y => crate::i18n::t("k0347"),
+        (Some(_), Some(_)) => crate::i18n::t("k0348"),
+        _ => crate::i18n::t("k0197"),
     }
 }
 fn tag_label(x: Option<&str>) -> String {
     match x {
         Some(v) if !v.trim().is_empty() => v.to_string(),
-        _ => "不明".into(),
+        _ => crate::i18n::t("k0197").into(),
     }
 }
 
@@ -2800,7 +2783,7 @@ pub fn size_comparison(in_size: u64, out_size: u64) -> (i64, f64, String) {
     };
     let sign = if delta > 0 { "+" } else if delta < 0 { "-" } else { "" };
     let note = if delta > 0 {
-        "（容量増加。Lossless/Recompressionでは正常な結果です）"
+        crate::i18n::t("k0349")
     } else {
         ""
     };
@@ -3176,7 +3159,7 @@ pub fn run_ffmpeg(
             return RunResult {
                 success: false,
                 cancelled: false,
-                stderr_tail: format!("ffmpeg 起動失敗: {e}"),
+                stderr_tail: crate::i18n::tf("k0129", &[format!("{}", e)]),
             }
         }
     };
@@ -3208,7 +3191,7 @@ pub fn run_ffmpeg(
                     if let (Ok(us), Some(dur)) = (v.trim().parse::<f64>(), duration_sec) {
                         if dur > 0.0 {
                             let frac = ((us / 1_000_000.0) / dur).clamp(0.0, 1.0) as f32;
-                            progress(frac, format!("変換中 {:.0}%", frac * 100.0));
+                            progress(frac, crate::i18n::tf("k0130", &[format!("{:.0}", frac * 100.0)]));
                         }
                     }
                 }
@@ -3541,17 +3524,17 @@ fn verify_image_special(
         let mut o = VerifyOutcome::new("VERIFIED LOSSLESS");
         match (sha256_file(input), sha256_file(output)) {
             (Ok(a), Ok(b)) if a == b => {
-                o.kept.push("ファイル全体（SHA256一致、バイト同一コピー）".into());
+                o.kept.push(crate::i18n::t("k0350").into());
                 o.pixel_match = Some(true);
             }
             (Ok(_), Ok(_)) => {
                 o.result = "VERIFICATION FAILED".into();
-                o.lost.push("コピー後のSHA256が不一致".into());
+                o.lost.push(crate::i18n::t("k0351").into());
                 o.pixel_match = Some(false);
             }
             _ => {
                 o.result = "PARTIALLY VERIFIED".into();
-                o.unverified.push("SHA256比較".into());
+                o.unverified.push(crate::i18n::t("k0352").into());
             }
         }
         return Some(o);
@@ -3564,13 +3547,9 @@ fn verify_image_special(
         if let Ok(out_p) = probe(engine, output, true) {
             let out_v = out_p.video().cloned().unwrap_or_default();
             if in_v.width == out_v.width && in_v.height == out_v.height {
-                o.kept.push(format!(
-                    "解像度 {}x{}",
-                    in_v.width.unwrap_or(0),
-                    in_v.height.unwrap_or(0)
-                ));
+                o.kept.push(crate::i18n::tf("k0131", &[format!("{}", in_v.width.unwrap_or(0)), format!("{}", in_v.height.unwrap_or(0))]));
             } else {
-                o.lost.push("解像度が変化".into());
+                o.lost.push(crate::i18n::t("k0353").into());
             }
         }
         match &engine.djxl {
@@ -3595,23 +3574,20 @@ fn verify_image_special(
                             (Ok(a), Ok(b)) if a == b => {
                                 o.original_restored = Some(true);
                                 o.kept.push(
-                                    "元JPEG完全復元（djxl復元結果が元ファイルとSHA256一致、EXIF等のメタデータ含む）"
+                                    crate::i18n::t("k0354")
                                         .into(),
                                 );
                             }
                             (Ok(_), Ok(_)) => {
                                 o.original_restored = Some(false);
-                                o.lost.push(format!(
-                                    "元JPEG完全復元は不一致（djxl表示: {}）",
-                                    if reconstructed {
+                                o.lost.push(crate::i18n::tf("k0132", &[format!("{}", if reconstructed {
                                         "Reconstructed to JPEG"
                                     } else {
-                                        "復元ではなく画素デコード"
-                                    }
-                                ));
+                                        crate::i18n::t("k0432")
+                                    })]));
                             }
                             _ => {
-                                o.unverified.push("元JPEG復元のSHA256比較".into());
+                                o.unverified.push(crate::i18n::t("k0355").into());
                             }
                         }
                         // (a) 画素一致（元JPEGと復元JPEGを同一デコーダで比較）
@@ -3623,13 +3599,13 @@ fn verify_image_special(
                         };
                         match o.pixel_match {
                             Some(true) => o.kept.push(
-                                "画素一致（元JPEGと復元JPEGを同一デコーダでデコードし完全一致）"
+                                crate::i18n::t("k0356")
                                     .into(),
                             ),
                             Some(false) => {
-                                o.lost.push("画素値が不一致（元JPEG vs 復元JPEG）".into())
+                                o.lost.push(crate::i18n::t("k0357").into())
                             }
-                            None => o.unverified.push("画素値比較".into()),
+                            None => o.unverified.push(crate::i18n::t("k0358").into()),
                         }
                         // 直接JXLデコードとの色変換丸め差は別途正直に記録する
                         if let (Some(raw_in), Some(raw_out)) = (
@@ -3643,26 +3619,24 @@ fn verify_image_special(
                                     .map(|(a, b)| a.abs_diff(*b))
                                     .max()
                                     .unwrap_or(0);
-                                o.unverified.push(format!(
-                                    "出力JXLを直接デコードした画素はJPEGデコードと色変換の丸め差で最大±{max_diff}異なる場合があります（JPEGデータ自体の保持は復元一致で確認）"
-                                ));
+                                o.unverified.push(crate::i18n::tf("k0133", &[format!("{}", max_diff)]));
                             }
                         }
                     }
                     Ok(_) => {
                         o.unverified
-                            .push("元JPEG復元（djxlが復元ファイルを生成しませんでした）".into());
+                            .push(crate::i18n::t("k0359").into());
                     }
                     Err(e) => {
-                        o.unverified.push(format!("元JPEG復元検証失敗: {e}"));
+                        o.unverified.push(crate::i18n::tf("k0134", &[format!("{}", e)]));
                     }
                 }
                 let _ = std::fs::remove_file(&recon);
             }
             None => {
                 o.unverified
-                    .push("元JPEG完全復元（djxlがないため未検証）".into());
-                o.unverified.push("画素値比較（djxlがないため未検証）".into());
+                    .push(crate::i18n::t("k0360").into());
+                o.unverified.push(crate::i18n::t("k0361").into());
             }
         }
         o.result = if o.original_restored == Some(true) && o.pixel_match == Some(true) {
@@ -3683,26 +3657,22 @@ fn verify_image_special(
                 let v = p.video().cloned().unwrap_or_default();
                 if v.codec_name == "mjpeg" {
                     o.kept.push(
-                        "JPEG復元データから元JPEGを復元（再エンコードなし、djxl確認済み）"
+                        crate::i18n::t("k0362")
                             .into(),
                     );
-                    o.kept.push(format!(
-                        "解像度 {}x{}",
-                        v.width.unwrap_or(0),
-                        v.height.unwrap_or(0)
-                    ));
+                    o.kept.push(crate::i18n::tf("k0131", &[format!("{}", v.width.unwrap_or(0)), format!("{}", v.height.unwrap_or(0))]));
                 } else {
                     o.result = "VERIFICATION FAILED".into();
-                    o.lost.push(format!("出力コーデックがJPEGではありません: {}", v.codec_name));
+                    o.lost.push(crate::i18n::tf("k0135", &[format!("{}", v.codec_name)]));
                 }
             }
             Err(e) => {
                 o.result = "VERIFICATION FAILED".into();
-                o.unverified.push(format!("出力の解析失敗: {e}"));
+                o.unverified.push(crate::i18n::tf("k0136", &[format!("{}", e)]));
             }
         }
         o.unverified.push(
-            "画素値の直接比較（JXL直接デコードとJPEGデコードは色変換の丸め差が出るため未検証。復元データによる元JPEG復元として扱います）"
+            crate::i18n::t("k0363")
                 .into(),
         );
         return Some(o);
@@ -3732,31 +3702,31 @@ fn verify_image_special(
             .unwrap_or_default();
         match jxlinfo_frame_count(engine, output) {
             Some(n) if n as u64 == in_frames => {
-                o.kept.push(format!("フレーム数 {in_frames}（jxlinfoで確認）"));
+                o.kept.push(crate::i18n::tf("k0137", &[format!("{}", in_frames)]));
                 o.details.push(vdetail(
-                    "全フレーム保持",
-                    format!("{in_frames}フレーム"),
-                    format!("{n}フレーム"),
-                    "一致",
+                    crate::i18n::t("k0364"),
+                    crate::i18n::tf("k0114", &[format!("{}", in_frames)]),
+                    crate::i18n::tf("k0114", &[format!("{}", n)]),
+                    crate::i18n::t("k0347"),
                 ));
             }
             Some(n) => {
-                o.lost.push(format!("フレーム数 {in_frames}→{n}"));
+                o.lost.push(crate::i18n::tf("k0138", &[format!("{}", in_frames), format!("{}", n)]));
                 o.detected.push("FRAME-LOSS".into());
                 o.details.push(vdetail(
-                    "全フレーム保持",
-                    format!("{in_frames}フレーム"),
-                    format!("{n}フレーム"),
-                    "不一致",
+                    crate::i18n::t("k0364"),
+                    crate::i18n::tf("k0114", &[format!("{}", in_frames)]),
+                    crate::i18n::tf("k0114", &[format!("{}", n)]),
+                    crate::i18n::t("k0348"),
                 ));
             }
             None => {
-                o.unverified.push("フレーム数（jxlinfoで確認不可）".into());
+                o.unverified.push(crate::i18n::t("k0365").into());
                 o.details.push(vdetail(
-                    "全フレーム保持",
-                    format!("{in_frames}フレーム"),
-                    "確認不可",
-                    "未検証",
+                    crate::i18n::t("k0364"),
+                    crate::i18n::tf("k0114", &[format!("{}", in_frames)]),
+                    crate::i18n::t("k0366"),
+                    crate::i18n::t("k0367"),
                 ));
             }
         }
@@ -3774,35 +3744,28 @@ fn verify_image_special(
                     .zip(ap.durations_ms.iter())
                     .all(|(a, b)| (a - b).abs() < 0.6)
             {
-                o.kept.push(format!(
-                    "フレーム表示時間 {}（jxlinfoで確認）",
-                    fmt_durs(&ap.durations_ms)
-                ));
+                o.kept.push(crate::i18n::tf("k0139", &[format!("{}", fmt_durs(&ap.durations_ms))]));
                 o.details.push(vdetail(
-                    "フレーム表示時間",
+                    crate::i18n::t("k0256"),
                     fmt_durs(&ap.durations_ms),
                     fmt_durs(&out_durations),
-                    "一致",
+                    crate::i18n::t("k0347"),
                 ));
             } else if out_durations.is_empty() {
-                o.unverified.push("フレーム表示時間（jxlinfoで確認不可）".into());
+                o.unverified.push(crate::i18n::t("k0368").into());
                 o.details.push(vdetail(
-                    "フレーム表示時間",
+                    crate::i18n::t("k0256"),
                     fmt_durs(&ap.durations_ms),
-                    "確認不可",
-                    "未検証",
+                    crate::i18n::t("k0366"),
+                    crate::i18n::t("k0367"),
                 ));
             } else {
-                o.lost.push(format!(
-                    "フレーム表示時間 {}→{}",
-                    fmt_durs(&ap.durations_ms),
-                    fmt_durs(&out_durations)
-                ));
+                o.lost.push(crate::i18n::tf("k0140", &[format!("{}", fmt_durs(&ap.durations_ms)), format!("{}", fmt_durs(&out_durations))]));
                 o.details.push(vdetail(
-                    "フレーム表示時間",
+                    crate::i18n::t("k0256"),
                     fmt_durs(&ap.durations_ms),
                     fmt_durs(&out_durations),
-                    "不一致",
+                    crate::i18n::t("k0348"),
                 ));
             }
         }
@@ -3827,34 +3790,27 @@ fn verify_image_special(
                 if let (Some(ap), Some(op)) = (&in_apng, &out_apng) {
                     let loop_label = |n: u32| {
                         if n == 0 {
-                            "無限".to_string()
+                            crate::i18n::t("k0369").to_string()
                         } else {
-                            format!("{n}回")
+                            crate::i18n::tf("k0141", &[format!("{}", n)])
                         }
                     };
                     if ap.num_plays == op.num_plays {
-                        o.kept.push(format!("ループ回数 {}", loop_label(ap.num_plays)));
+                        o.kept.push(crate::i18n::tf("k0142", &[format!("{}", loop_label(ap.num_plays))]));
                         o.details.push(vdetail(
-                            "ループ回数",
+                            crate::i18n::t("k0258"),
                             loop_label(ap.num_plays),
                             loop_label(op.num_plays),
-                            "一致",
+                            crate::i18n::t("k0347"),
                         ));
                     } else {
-                        o.lost.push(format!(
-                            "ループ回数 {}→{}（JXL内保持かdjxl書き出し時の欠落かは切り分け不可）",
-                            loop_label(ap.num_plays),
-                            loop_label(op.num_plays)
-                        ));
+                        o.lost.push(crate::i18n::tf("k0143", &[format!("{}", loop_label(ap.num_plays)), format!("{}", loop_label(op.num_plays))]));
                         o.detected.push("METADATA-LOSS".into());
                         o.details.push(vdetail(
-                            "ループ回数",
+                            crate::i18n::t("k0258"),
                             loop_label(ap.num_plays),
-                            format!(
-                                "{}（jxlinfoでは回数を確認できないため、JXL内保持か書き出し時の欠落かは未検証）",
-                                loop_label(op.num_plays)
-                            ),
-                            "不一致",
+                            crate::i18n::tf("k0144", &[format!("{}", loop_label(op.num_plays))]),
+                            crate::i18n::t("k0348"),
                         ));
                     }
                     // ブレンド/破棄処理の表現
@@ -3866,20 +3822,17 @@ fn verify_image_special(
                     };
                     if ap.dispose_ops == op.dispose_ops && ap.blend_ops == op.blend_ops {
                         o.details.push(vdetail(
-                            "フレーム合成・ブレンド処理",
+                            crate::i18n::t("k0370"),
                             ops_label(&ap.dispose_ops, &ap.blend_ops),
                             ops_label(&op.dispose_ops, &op.blend_ops),
-                            "一致",
+                            crate::i18n::t("k0347"),
                         ));
                     } else {
                         o.details.push(vdetail(
-                            "フレーム合成・ブレンド処理",
+                            crate::i18n::t("k0370"),
                             ops_label(&ap.dispose_ops, &ap.blend_ops),
-                            format!(
-                                "{}（全面フレームへ合成済みの表現に変換。合成結果の画素で判定）",
-                                ops_label(&op.dispose_ops, &op.blend_ops)
-                            ),
-                            "表現変更（合成結果で判定）",
+                            crate::i18n::tf("k0145", &[format!("{}", ops_label(&op.dispose_ops, &op.blend_ops))]),
+                            crate::i18n::t("k0371"),
                         ));
                     }
                 }
@@ -3917,57 +3870,51 @@ fn verify_image_special(
                         let alpha_in = a.chunks_exact(4).any(|px| px[3] < 255);
                         let alpha_out = b.chunks_exact(4).any(|px| px[3] < 255);
                         o.details.push(vdetail(
-                            "アルファチャンネル",
-                            if alpha_in { "あり（半透明/透明画素あり）" } else { "なし（全て不透明）" },
-                            if alpha_out { "あり" } else { "なし" },
-                            if alpha_in == alpha_out { "一致" } else { "不一致" },
+                            crate::i18n::t("k0372"),
+                            if alpha_in { crate::i18n::t("k0373") } else { crate::i18n::t("k0374") },
+                            if alpha_out { crate::i18n::t("k0207") } else { crate::i18n::t("k0208") },
+                            if alpha_in == alpha_out { crate::i18n::t("k0347") } else { crate::i18n::t("k0348") },
                         ));
                         if alpha_in && !alpha_out {
-                            o.lost.push("アルファチャンネル".into());
+                            o.lost.push(crate::i18n::t("k0372").into());
                             o.detected.push("ALPHA-LOSS".into());
                         } else if alpha_in {
-                            o.kept.push("アルファチャンネル".into());
+                            o.kept.push(crate::i18n::t("k0372").into());
                         }
                         if max_diff == 0 {
                             o.pixel_match = Some(true);
-                            o.kept.push(format!(
-                                "全フレーム画素完全一致（{exact_frames}/{in_frames}フレーム、合成済みRGBA比較）"
-                            ));
+                            o.kept.push(crate::i18n::tf("k0146", &[format!("{}", exact_frames), format!("{}", in_frames)]));
                             o.details.push(vdetail(
-                                "全フレーム画素比較（合成済みRGBA）",
-                                format!("{in_frames}フレーム"),
-                                format!("{in_frames}フレーム"),
-                                "一致",
+                                crate::i18n::t("k0375"),
+                                crate::i18n::tf("k0114", &[format!("{}", in_frames)]),
+                                crate::i18n::tf("k0114", &[format!("{}", in_frames)]),
+                                crate::i18n::t("k0347"),
                             ));
                         } else {
                             o.pixel_match = Some(false);
-                            o.unverified.push(format!(
-                                "全フレーム画素は完全一致ではありません（一致{exact_frames}/{in_frames}フレーム、差異{diff_pixels}画素、最大±{max_diff}。APNG合成の丸めがデコーダ間で異なる可能性を含みます）"
-                            ));
+                            o.unverified.push(crate::i18n::tf("k0147", &[format!("{}", exact_frames), format!("{}", in_frames), format!("{}", diff_pixels), format!("{}", max_diff)]));
                             o.details.push(vdetail(
-                                "全フレーム画素比較（合成済みRGBA）",
-                                format!("{in_frames}フレーム"),
-                                format!(
-                                    "一致{exact_frames}フレーム、差異{diff_pixels}画素、最大±{max_diff}"
-                                ),
-                                "不一致",
+                                crate::i18n::t("k0375"),
+                                crate::i18n::tf("k0114", &[format!("{}", in_frames)]),
+                                crate::i18n::tf("k0148", &[format!("{}", exact_frames), format!("{}", diff_pixels), format!("{}", max_diff)]),
+                                crate::i18n::t("k0348"),
                             ));
                         }
                     }
                     _ => {
                         o.unverified
-                            .push("全フレーム画素比較（デコード比較不可）".into());
+                            .push(crate::i18n::t("k0376").into());
                         o.details.push(vdetail(
-                            "全フレーム画素比較（合成済みRGBA）",
-                            format!("{in_frames}フレーム"),
-                            "比較不可",
-                            "未検証",
+                            crate::i18n::t("k0375"),
+                            crate::i18n::tf("k0114", &[format!("{}", in_frames)]),
+                            crate::i18n::t("k0377"),
+                            crate::i18n::t("k0367"),
                         ));
                         o.details.push(vdetail(
-                            "アルファチャンネル",
-                            "入力ピクセル形式から判定",
-                            "比較不可",
-                            "未検証",
+                            crate::i18n::t("k0372"),
+                            crate::i18n::t("k0378"),
+                            crate::i18n::t("k0377"),
+                            crate::i18n::t("k0367"),
                         ));
                     }
                 }
@@ -3976,25 +3923,25 @@ fn verify_image_special(
         }
         if !roundtrip_done {
             o.unverified.push(
-                "ループ回数・ブレンド処理・全フレーム画素比較（djxl復元による確認不可）".into(),
+                crate::i18n::t("k0379").into(),
             );
-            for item in ["ループ回数", "フレーム合成・ブレンド処理", "全フレーム画素比較（合成済みRGBA）", "アルファチャンネル"] {
+            for item in [crate::i18n::t("k0258"), crate::i18n::t("k0370"), crate::i18n::t("k0375"), crate::i18n::t("k0372")] {
                 if !o.details.iter().any(|d| d.item == item) {
-                    o.details.push(vdetail(item, "入力", "確認不可", "未検証"));
+                    o.details.push(vdetail(item, crate::i18n::t("k0380"), crate::i18n::t("k0366"), crate::i18n::t("k0367")));
                 }
             }
         }
         if in_apng.is_none() {
             // GIF等: ループ・表示時間の詳細は未検証として明示
             o.unverified
-                .push("フレーム表示時間・ループ回数の完全一致（GIF入力は未検証）".into());
+                .push(crate::i18n::t("k0381").into());
         }
-        o.unverified.push("EXIF/XMP/IPTC/ICCの完全一致".into());
+        o.unverified.push(crate::i18n::t("k0382").into());
         o.details.push(vdetail(
-            "メタデータ完全一致",
-            "あり",
-            "保持保証なし",
-            "未検証",
+            crate::i18n::t("k0383"),
+            crate::i18n::t("k0207"),
+            crate::i18n::t("k0265"),
+            crate::i18n::t("k0367"),
         ));
         if !o.lost.is_empty() {
             o.result = "COMPLETED WITH LOSS".into();
@@ -4029,7 +3976,7 @@ fn verify_image(
                 result: "VERIFICATION FAILED".into(),
                 kept,
                 lost,
-                unverified: vec![format!("出力の解析失敗: {e}")],
+                unverified: vec![crate::i18n::tf("k0136", &[format!("{}", e)])],
                 detected,
                 pixel_match: None,
                 original_restored: None,
@@ -4039,41 +3986,33 @@ fn verify_image(
     };
     let out_v = out_p.video().cloned().unwrap_or_default();
     if in_v.width == out_v.width && in_v.height == out_v.height {
-        kept.push(format!(
-            "解像度 {}x{}",
-            in_v.width.unwrap_or(0),
-            in_v.height.unwrap_or(0)
-        ));
+        kept.push(crate::i18n::tf("k0131", &[format!("{}", in_v.width.unwrap_or(0)), format!("{}", in_v.height.unwrap_or(0))]));
     } else {
-        lost.push("解像度が変化".into());
+        lost.push(crate::i18n::t("k0353").into());
         detected.push("FRAME-LOSS".into());
     }
     if in_v.has_alpha() && !out_v.has_alpha() {
-        lost.push("アルファチャンネル".into());
+        lost.push(crate::i18n::t("k0372").into());
         detected.push("ALPHA-LOSS".into());
     } else if in_v.has_alpha() {
-        kept.push("アルファチャンネル".into());
+        kept.push(crate::i18n::t("k0372").into());
     }
     if out_v.bit_depth() < in_v.bit_depth() {
-        lost.push(format!(
-            "ビット深度 {}bit→{}bit",
-            in_v.bit_depth(),
-            out_v.bit_depth()
-        ));
+        lost.push(crate::i18n::tf("k0149", &[format!("{}", in_v.bit_depth()), format!("{}", out_v.bit_depth())]));
         detected.push("BIT-DEPTH-LOSS".into());
     } else {
-        kept.push(format!("ビット深度 {}bit", in_v.bit_depth()));
+        kept.push(crate::i18n::tf("k0150", &[format!("{}", in_v.bit_depth())]));
     }
     let in_frames = in_v.nb_frames.unwrap_or(1);
     let out_frames = out_v.nb_frames.unwrap_or(1);
     if out_frames < in_frames {
-        lost.push(format!("フレーム数 {in_frames}→{out_frames}"));
+        lost.push(crate::i18n::tf("k0138", &[format!("{}", in_frames), format!("{}", out_frames)]));
         detected.push("FRAME-LOSS".into());
     } else if in_frames > 1 {
-        kept.push(format!("フレーム数 {in_frames}"));
-        unverified.push("フレーム表示時間・ループ回数の完全一致".into());
+        kept.push(crate::i18n::tf("k0151", &[format!("{}", in_frames)]));
+        unverified.push(crate::i18n::t("k0384").into());
     }
-    unverified.push("EXIF/XMP/IPTC/ICCの完全一致".into());
+    unverified.push(crate::i18n::t("k0382").into());
 
     // 画素比較（画素保持が予測される場合）
     let expect_pixel = analysis
@@ -4090,9 +4029,9 @@ fn verify_image(
             _ => None,
         };
         match pixel_match {
-            Some(true) => kept.push("デコード後画素値（先頭フレーム完全一致）".into()),
-            Some(false) => lost.push("デコード後画素値が不一致".into()),
-            None => unverified.push("画素値比較".into()),
+            Some(true) => kept.push(crate::i18n::t("k0385").into()),
+            Some(false) => lost.push(crate::i18n::t("k0386").into()),
+            None => unverified.push(crate::i18n::t("k0358").into()),
         }
     }
     let result = if expect_pixel && pixel_match == Some(false) {
@@ -4134,17 +4073,17 @@ fn verify_video(
         let mut o = VerifyOutcome::new("VERIFIED LOSSLESS");
         match (sha256_file(input), sha256_file(output)) {
             (Ok(a), Ok(b)) if a == b => {
-                o.kept.push("ファイル全体（SHA256一致、バイト同一コピー）".into());
+                o.kept.push(crate::i18n::t("k0350").into());
                 o.pixel_match = Some(true);
             }
             (Ok(_), Ok(_)) => {
                 o.result = "VERIFICATION FAILED".into();
-                o.lost.push("コピー後のSHA256が不一致".into());
+                o.lost.push(crate::i18n::t("k0351").into());
                 o.pixel_match = Some(false);
             }
             _ => {
                 o.result = "PARTIALLY VERIFIED".into();
-                o.unverified.push("SHA256比較".into());
+                o.unverified.push(crate::i18n::t("k0352").into());
             }
         }
         return o;
@@ -4164,7 +4103,7 @@ fn verify_video(
                 result: "VERIFICATION FAILED".into(),
                 kept,
                 lost,
-                unverified: vec![format!("出力の解析失敗: {e}")],
+                unverified: vec![crate::i18n::tf("k0136", &[format!("{}", e)])],
                 detected,
                 pixel_match: None,
                 original_restored: None,
@@ -4175,81 +4114,63 @@ fn verify_video(
     let in_v = in_p.video().cloned().unwrap_or_default();
     let out_v = out_p.video().cloned().unwrap_or_default();
     if in_v.width == out_v.width && in_v.height == out_v.height {
-        kept.push(format!(
-            "解像度 {}x{}",
-            in_v.width.unwrap_or(0),
-            in_v.height.unwrap_or(0)
-        ));
+        kept.push(crate::i18n::tf("k0131", &[format!("{}", in_v.width.unwrap_or(0)), format!("{}", in_v.height.unwrap_or(0))]));
     } else {
-        lost.push("解像度が変化".into());
+        lost.push(crate::i18n::t("k0353").into());
     }
     match (in_v.fps(), out_v.fps()) {
         (Some(a), Some(b)) if (a - b).abs() < 0.01 => {
-            kept.push(format!("フレームレート {a:.3}fps"))
+            kept.push(crate::i18n::tf("k0152", &[format!("{:.3}", a)]))
         }
-        (Some(a), Some(b)) => lost.push(format!("フレームレート {a:.3}→{b:.3}fps")),
-        _ => unverified.push("フレームレート".into()),
+        (Some(a), Some(b)) => lost.push(crate::i18n::tf("k0153", &[format!("{:.3}", a), format!("{:.3}", b)])),
+        _ => unverified.push(crate::i18n::t("k0297").into()),
     }
     match (in_p.duration, out_p.duration) {
         (Some(a), Some(b)) if (a - b).abs() < 0.5 => {
-            kept.push(format!("再生時間 {a:.2}秒"))
+            kept.push(crate::i18n::tf("k0154", &[format!("{:.2}", a)]))
         }
-        (Some(a), Some(b)) => lost.push(format!("再生時間 {a:.2}→{b:.2}秒")),
-        _ => unverified.push("再生時間".into()),
+        (Some(a), Some(b)) => lost.push(crate::i18n::tf("k0155", &[format!("{:.2}", a), format!("{:.2}", b)])),
+        _ => unverified.push(crate::i18n::t("k0387").into()),
     }
     let codec_ok = match &analysis.plan.video_encode {
         None => out_v.codec_name == in_v.codec_name,
         Some(c) => &out_v.codec_name == c,
     };
     if codec_ok {
-        kept.push(format!("映像コーデック {}", out_v.codec_name));
+        kept.push(crate::i18n::tf("k0156", &[format!("{}", out_v.codec_name)]));
     } else {
-        lost.push(format!(
-            "映像コーデック {}（期待と異なる）",
-            out_v.codec_name
-        ));
+        lost.push(crate::i18n::tf("k0157", &[format!("{}", out_v.codec_name)]));
     }
     if out_p.audios().len() == in_p.audios().len() {
         if !in_p.audios().is_empty() {
-            kept.push(format!("音声トラック {}件", in_p.audios().len()));
+            kept.push(crate::i18n::tf("k0158", &[format!("{}", in_p.audios().len())]));
         }
     } else {
-        lost.push(format!(
-            "音声トラック数 {}→{}",
-            in_p.audios().len(),
-            out_p.audios().len()
-        ));
+        lost.push(crate::i18n::tf("k0159", &[format!("{}", in_p.audios().len()), format!("{}", out_p.audios().len())]));
         detected.push("AUDIO-LOSS".into());
     }
     if out_p.subtitles().len() == in_p.subtitles().len() {
         if !in_p.subtitles().is_empty() {
-            kept.push(format!("字幕トラック {}件", in_p.subtitles().len()));
+            kept.push(crate::i18n::tf("k0160", &[format!("{}", in_p.subtitles().len())]));
         }
     } else {
-        lost.push(format!(
-            "字幕トラック数 {}→{}",
-            in_p.subtitles().len(),
-            out_p.subtitles().len()
-        ));
+        lost.push(crate::i18n::tf("k0161", &[format!("{}", in_p.subtitles().len()), format!("{}", out_p.subtitles().len())]));
         detected.push("METADATA-LOSS".into());
     }
     if in_p.chapters > 0 {
         if out_p.chapters == in_p.chapters {
-            kept.push(format!("チャプター {}件", in_p.chapters));
+            kept.push(crate::i18n::tf("k0162", &[format!("{}", in_p.chapters)]));
         } else {
-            lost.push(format!(
-                "チャプター {}→{}件",
-                in_p.chapters, out_p.chapters
-            ));
+            lost.push(crate::i18n::tf("k0163", &[format!("{}", in_p.chapters), format!("{}", out_p.chapters)]));
             detected.push("METADATA-LOSS".into());
         }
     }
     if !analysis.plan.video_lossless {
-        unverified.push("全フレームのデコード一致（Losslessモード以外では実施しない）".into());
+        unverified.push(crate::i18n::t("k0388").into());
     }
-    unverified.push("メタデータの完全一致".into());
+    unverified.push(crate::i18n::t("k0389").into());
     if in_v.is_hdr() {
-        unverified.push("HDR/Dolby Visionメタデータの完全一致".into());
+        unverified.push(crate::i18n::t("k0390").into());
     }
 
     // Remux検証: ストリームハッシュ比較
@@ -4263,14 +4184,14 @@ fn verify_video(
         match (h_in, h_out) {
             (Some(a), Some(b)) if a == b => {
                 remux_verified = true;
-                kept.push("映像パケット列（streamhash一致、再エンコードなし）".into());
+                kept.push(crate::i18n::t("k0391").into());
             }
             (Some(_), Some(_)) => {
                 unverified.push(
-                    "映像パケット列の完全一致（コンテナ差でハッシュが変わる場合あり）".into(),
+                    crate::i18n::t("k0392").into(),
                 );
             }
-            _ => unverified.push("映像パケット列（streamhash取得不可）".into()),
+            _ => unverified.push(crate::i18n::t("k0393").into()),
         }
     }
     // Lossless Encoding検証: 「画素完全一致」の定義を項目別に判定する。
@@ -4285,73 +4206,73 @@ fn verify_video(
         match (&in_frames, &out_frames) {
             (Some(a), Some(b)) => {
                 details.push(vdetail(
-                    "フレーム数・順序",
-                    format!("{}フレーム", a.len()),
-                    format!("{}フレーム", b.len()),
-                    if a.len() == b.len() { "一致" } else { "不一致" },
+                    crate::i18n::t("k0394"),
+                    crate::i18n::tf("k0114", &[format!("{}", a.len())]),
+                    crate::i18n::tf("k0114", &[format!("{}", b.len())]),
+                    if a.len() == b.len() { crate::i18n::t("k0347") } else { crate::i18n::t("k0348") },
                 ));
                 pixel_match = Some(a == b);
                 details.push(vdetail(
-                    "デコード後全フレームの画素データ（framemd5: 各フレームのプレーンデータMD5列）",
-                    format!("{}フレーム分のハッシュ列", a.len()),
-                    format!("{}フレーム分のハッシュ列", b.len()),
-                    if a == b { "一致" } else { "不一致" },
+                    crate::i18n::t("k0395"),
+                    crate::i18n::tf("k0164", &[format!("{}", a.len())]),
+                    crate::i18n::tf("k0164", &[format!("{}", b.len())]),
+                    if a == b { crate::i18n::t("k0347") } else { crate::i18n::t("k0348") },
                 ));
             }
             _ => {
                 details.push(vdetail(
-                    "フレーム数・順序／全フレーム画素データ（framemd5）",
-                    "取得不可",
-                    "取得不可",
-                    "未検証",
+                    crate::i18n::t("k0396"),
+                    crate::i18n::t("k0397"),
+                    crate::i18n::t("k0397"),
+                    crate::i18n::t("k0367"),
                 ));
             }
         }
         match pixel_match {
             Some(true) => kept.push(
-                "デコード後映像画素（全フレームframemd5完全一致、Lossless Encoding）".into(),
+                crate::i18n::t("k0398").into(),
             ),
-            Some(false) => lost.push("デコード後映像画素が不一致（Losslessのはずが変化）".into()),
-            None => unverified.push("全フレーム画素一致（framemd5取得不可）".into()),
+            Some(false) => lost.push(crate::i18n::t("k0399").into()),
+            None => unverified.push(crate::i18n::t("k0400").into()),
         }
         // ピクセルフォーマット・ビット深度・クロマ・色空間・色範囲（画素データとは別判定）
         details.push(vdetail(
-            "ピクセルフォーマット",
+            crate::i18n::t("k0401"),
             tag_label(in_v.pix_fmt.as_deref()),
             tag_label(out_v.pix_fmt.as_deref()),
             tag_verdict(in_v.pix_fmt.as_deref(), out_v.pix_fmt.as_deref()),
         ));
         details.push(vdetail(
-            "ビット深度",
+            crate::i18n::t("k0274"),
             format!("{}bit", in_v.bit_depth()),
             format!("{}bit", out_v.bit_depth()),
             if in_v.bit_depth() == out_v.bit_depth() {
-                "一致"
+                crate::i18n::t("k0347")
             } else {
-                "不一致"
+                crate::i18n::t("k0348")
             },
         ));
         details.push(vdetail(
-            "クロマサブサンプリング",
+            crate::i18n::t("k0402"),
             in_v.chroma_subsampling(),
             out_v.chroma_subsampling(),
             if in_v.chroma_subsampling() == out_v.chroma_subsampling()
-                && in_v.chroma_subsampling() != "不明"
+                && in_v.chroma_subsampling() != crate::i18n::t("k0197")
             {
-                "一致"
-            } else if in_v.chroma_subsampling() == "不明"
-                || out_v.chroma_subsampling() == "不明"
+                crate::i18n::t("k0347")
+            } else if in_v.chroma_subsampling() == crate::i18n::t("k0197")
+                || out_v.chroma_subsampling() == crate::i18n::t("k0197")
             {
-                "不明"
+                crate::i18n::t("k0197")
             } else {
-                "不一致"
+                crate::i18n::t("k0348")
             },
         ));
         for (item, a, b) in [
-            ("色空間（primaries）", &in_v.color_primaries, &out_v.color_primaries),
-            ("色空間（transfer）", &in_v.color_transfer, &out_v.color_transfer),
-            ("色空間（matrix）", &in_v.color_space, &out_v.color_space),
-            ("色範囲（range）", &in_v.color_range, &out_v.color_range),
+            (crate::i18n::t("k0403"), &in_v.color_primaries, &out_v.color_primaries),
+            (crate::i18n::t("k0404"), &in_v.color_transfer, &out_v.color_transfer),
+            (crate::i18n::t("k0405"), &in_v.color_space, &out_v.color_space),
+            (crate::i18n::t("k0406"), &in_v.color_range, &out_v.color_range),
         ] {
             details.push(vdetail(
                 item,
@@ -4362,7 +4283,7 @@ fn verify_video(
         }
         if in_v.pix_fmt != out_v.pix_fmt {
             unverified.push(
-                "ピクセルフォーマットが変換されています。framemd5一致は変換後フォーマットのプレーンデータ一致を意味し、元フォーマットのままの画素保持ではありません"
+                crate::i18n::t("k0407")
                     .into(),
             );
         }
@@ -4383,14 +4304,14 @@ fn verify_video(
             match act {
                 AudioAction::Copy => {
                     details.push(vdetail(
-                        &format!("音声トラック{}（{}、{}）", i + 1, ia.codec_name, class.label()),
+                        &crate::i18n::tf("k0165", &[format!("{}", i + 1), format!("{}", ia.codec_name), format!("{}", class.label())]),
                         ia.codec_name.clone(),
                         oa.map(|o| o.codec_name.clone())
-                            .unwrap_or_else(|| "なし".into()),
+                            .unwrap_or_else(|| crate::i18n::t("k0208").into()),
                         if oa.map(|o| o.codec_name.as_str()) == Some(ia.codec_name.as_str()) {
-                            "一致（Stream Copy）"
+                            crate::i18n::t("k0408")
                         } else {
-                            "不一致"
+                            crate::i18n::t("k0348")
                         },
                     ));
                 }
@@ -4401,99 +4322,76 @@ fn verify_video(
                     let h_out = oa.and_then(|o| audio_sample_hash(engine, output, o.index, ch, rate));
                     let (verdict, sample_note) = match (&h_in, &h_out) {
                         (Some((a, na)), Some((b, nb))) if a == b && na == nb => {
-                            ("一致", format!("{na}サンプル"))
+                            (crate::i18n::t("k0347"), crate::i18n::tf("k0166", &[format!("{}", na)]))
                         }
                         (Some((_, na)), Some((_, nb))) => {
-                            ("不一致", format!("入力{na}サンプル→出力{nb}サンプル"))
+                            (crate::i18n::t("k0348"), crate::i18n::tf("k0167", &[format!("{}", na), format!("{}", nb)]))
                         }
-                        _ => ("未検証", "サンプル比較不可".into()),
+                        _ => (crate::i18n::t("k0367"), crate::i18n::t("k0409").into()),
                     };
                     let kind_note = match class {
                         AudioClass::Lossless => {
-                            "ALAC可逆トランスコード（可逆変換）"
+                            crate::i18n::t("k0410")
                         }
                         AudioClass::Lossy => {
-                            "ALAC再符号化（非可逆音源からの再符号化。可逆変換ではない）"
+                            crate::i18n::t("k0411")
                         }
                         AudioClass::Unknown => {
-                            "ALAC再符号化（音源の可逆性不明。可逆変換とは表示しない）"
+                            crate::i18n::t("k0412")
                         }
                     };
                     details.push(vdetail(
-                        &format!(
-                            "音声トラック{}サンプル（{}、{}）",
-                            i + 1,
-                            ia.codec_name,
-                            class.label()
-                        ),
+                        &crate::i18n::tf("k0168", &[format!("{}", i + 1), format!("{}", ia.codec_name), format!("{}", class.label())]),
                         format!("{} {sample_note}", ia.codec_name),
                         format!("alac（{kind_note}）"),
                         verdict,
                     ));
                     match (class, verdict) {
-                        (AudioClass::Lossless, "一致") => kept.push(format!(
-                            "音声トラック{}サンプル完全一致（ALAC可逆変換、{sample_note}）",
-                            i + 1
-                        )),
-                        (AudioClass::Lossless, "不一致") => lost.push(format!(
-                            "音声トラック{}サンプルが不一致（ALAC可逆のはずが変化、{sample_note}）",
-                            i + 1
-                        )),
-                        (AudioClass::Lossless, _) => unverified.push(format!(
-                            "音声トラック{}サンプル一致（比較不可）",
-                            i + 1
-                        )),
-                        (_, "一致") => kept.push(format!(
-                            "音声トラック{}デコード後サンプル完全一致（{kind_note}、{sample_note}）",
-                            i + 1
-                        )),
-                        (_, "不一致") => unverified.push(format!(
-                            "音声トラック{}サンプル列が不一致（{kind_note}。エンコーダ遅延・パディング差の可能性含む、{sample_note}）",
-                            i + 1
-                        )),
-                        _ => unverified.push(format!(
-                            "音声トラック{}サンプル一致（比較不可、{kind_note}）",
-                            i + 1
-                        )),
+                        (AudioClass::Lossless, v) if v == crate::i18n::t("k0347") => kept.push(crate::i18n::tf("k0169", &[format!("{}", i + 1), format!("{}", sample_note)])),
+                        (AudioClass::Lossless, v) if v == crate::i18n::t("k0348") => lost.push(crate::i18n::tf("k0170", &[format!("{}", i + 1), format!("{}", sample_note)])),
+                        (AudioClass::Lossless, _) => unverified.push(crate::i18n::tf("k0171", &[format!("{}", i + 1)])),
+                        (_, v) if v == crate::i18n::t("k0347") => kept.push(crate::i18n::tf("k0172", &[format!("{}", i + 1), format!("{}", kind_note), format!("{}", sample_note)])),
+                        (_, v) if v == crate::i18n::t("k0348") => unverified.push(crate::i18n::tf("k0173", &[format!("{}", i + 1), format!("{}", kind_note), format!("{}", sample_note)])),
+                        _ => unverified.push(crate::i18n::tf("k0174", &[format!("{}", i + 1), format!("{}", kind_note)])),
                     }
                 }
                 AudioAction::Opus | AudioAction::Aac => {
                     details.push(vdetail(
-                        &format!("音声トラック{}（{}、{}）", i + 1, ia.codec_name, class.label()),
+                        &crate::i18n::tf("k0165", &[format!("{}", i + 1), format!("{}", ia.codec_name), format!("{}", class.label())]),
                         ia.codec_name.clone(),
                         oa.map(|o| o.codec_name.clone())
-                            .unwrap_or_else(|| "なし".into()),
-                        "不一致（非可逆再エンコード）",
+                            .unwrap_or_else(|| crate::i18n::t("k0208").into()),
+                        crate::i18n::t("k0413"),
                     ));
                 }
             }
         }
         // 字幕・メタデータは映像画素・音声とは別判定
         details.push(vdetail(
-            "字幕トラック",
-            format!("{}件", in_p.subtitles().len()),
-            format!("{}件", out_p.subtitles().len()),
+            crate::i18n::t("k0414"),
+            crate::i18n::tf("k0125", &[format!("{}", in_p.subtitles().len())]),
+            crate::i18n::tf("k0125", &[format!("{}", out_p.subtitles().len())]),
             if in_p.subtitles().len() == out_p.subtitles().len() {
-                "一致（件数。内容・装飾の完全一致は未検証）"
+                crate::i18n::t("k0415")
             } else {
-                "不一致"
+                crate::i18n::t("k0348")
             },
         ));
         details.push(vdetail(
-            "チャプター",
-            format!("{}件", in_p.chapters),
-            format!("{}件", out_p.chapters),
+            crate::i18n::t("k0325"),
+            crate::i18n::tf("k0125", &[format!("{}", in_p.chapters)]),
+            crate::i18n::tf("k0125", &[format!("{}", out_p.chapters)]),
             if in_p.chapters == out_p.chapters {
-                "一致（件数）"
+                crate::i18n::t("k0416")
             } else {
-                "不一致"
+                crate::i18n::t("k0348")
             },
         ));
         details.push(vdetail(
-            "メタデータ完全一致",
-            "あり",
-            "移行を試みたが保証なし",
-            "未検証",
+            crate::i18n::t("k0383"),
+            crate::i18n::t("k0207"),
+            crate::i18n::t("k0417"),
+            crate::i18n::t("k0367"),
         ));
     }
     let has_loss = analysis.losses.iter().any(|l| {
@@ -4552,7 +4450,7 @@ pub fn run_tool(
             return RunResult {
                 success: false,
                 cancelled: false,
-                stderr_tail: format!("{} 起動失敗: {e}", prog.display()),
+                stderr_tail: crate::i18n::tf("k0175", &[format!("{}", prog.display()), format!("{}", e)]),
             }
         }
     };
@@ -4634,30 +4532,27 @@ pub fn convert(
     };
     if let Some(reason) = &analysis.unsupported {
         report.result = "NOT EXECUTED".into();
-        report.error = Some(format!("非対応: {reason}"));
+        report.error = Some(crate::i18n::tf("k0021", &[format!("{}", reason)]));
         return report;
     }
     if let Some(reason) = &analysis.blocked {
         report.result = "NOT EXECUTED".into();
-        report.error = Some(format!("方式選択が必要: {reason}"));
+        report.error = Some(crate::i18n::tf("k0022", &[format!("{}", reason)]));
         return report;
     }
     if analysis.needs_permission && !allow_loss {
         report.result = "NOT EXECUTED".into();
-        report.error = Some(format!(
-            "損失（{}）があるため、明示許可なしには実行しません",
-            analysis.losses_label()
-        ));
+        report.error = Some(crate::i18n::tf("k0176", &[format!("{}", analysis.losses_label())]));
         return report;
     }
     if paths_equal(input, output) {
         report.result = "NOT EXECUTED".into();
-        report.error = Some("出力先が元ファイルと同じです（上書き禁止）".into());
+        report.error = Some(crate::i18n::t("k0418").into());
         return report;
     }
     if let Some(parent) = output.parent() {
         if let Err(e) = std::fs::create_dir_all(parent) {
-            report.error = Some(format!("出力フォルダ作成失敗: {e}"));
+            report.error = Some(crate::i18n::tf("k0177", &[format!("{}", e)]));
             return report;
         }
     }
@@ -4678,7 +4573,7 @@ pub fn convert(
         );
         output.with_file_name(unique)
     };
-    progress(0.0, "変換開始".into());
+    progress(0.0, crate::i18n::t("k0057").into());
     let run = if analysis.plan.copy_file {
         match std::fs::copy(input, &part) {
             Ok(_) => RunResult {
@@ -4689,7 +4584,7 @@ pub fn convert(
             Err(e) => RunResult {
                 success: false,
                 cancelled: false,
-                stderr_tail: format!("ファイルコピー失敗: {e}"),
+                stderr_tail: crate::i18n::tf("k0178", &[format!("{}", e)]),
             },
         }
     } else if analysis.plan.jpeg_recompression || analysis.plan.cjxl_lossless {
@@ -4704,13 +4599,13 @@ pub fn convert(
                 } else {
                     args.extend(["-d".into(), "0".into()]);
                 }
-                progress(0.1, "cjxlで変換中".into());
+                progress(0.1, crate::i18n::t("k0419").into());
                 run_tool(cjxl, &args, cancel)
             }
             None => RunResult {
                 success: false,
                 cancelled: false,
-                stderr_tail: "cjxlが見つかりません（方式選択が必要）".into(),
+                stderr_tail: crate::i18n::t("k0420").into(),
             },
         }
     } else if analysis.plan.jxl_restore_jpeg {
@@ -4720,17 +4615,14 @@ pub fn convert(
                     input.to_string_lossy().into(),
                     part.to_string_lossy().into(),
                 ];
-                progress(0.1, "djxlでJPEG復元中".into());
+                progress(0.1, crate::i18n::t("k0421").into());
                 let r = run_tool(djxl, &args, cancel);
                 if r.success && !r.stderr_tail.contains("Reconstructed to JPEG") {
                     // 復元ではなく画素デコードだった場合は成功扱いにしない
                     RunResult {
                         success: false,
                         cancelled: r.cancelled,
-                        stderr_tail: format!(
-                            "JPEG復元ではなく画素デコードになりました（再エンコードへは落としません）: {}",
-                            r.stderr_tail.lines().last().unwrap_or("")
-                        ),
+                        stderr_tail: crate::i18n::tf("k0179", &[format!("{}", r.stderr_tail.lines().last().unwrap_or(""))]),
                     }
                 } else {
                     r
@@ -4739,7 +4631,7 @@ pub fn convert(
             None => RunResult {
                 success: false,
                 cancelled: false,
-                stderr_tail: "djxlが見つかりません（方式選択が必要）".into(),
+                stderr_tail: crate::i18n::t("k0422").into(),
             },
         }
     } else {
@@ -4753,19 +4645,16 @@ pub fn convert(
     if run.cancelled {
         let _ = std::fs::remove_file(&part);
         report.result = "NOT EXECUTED".into();
-        report.error = Some("キャンセルされました（不完全な出力は削除済み）".into());
+        report.error = Some(crate::i18n::t("k0423").into());
         return report;
     }
     if !run.success || !part.is_file() {
         let _ = std::fs::remove_file(&part);
-        report.error = Some(format!(
-            "変換失敗: {}",
-            run.stderr_tail.lines().last().unwrap_or("不明なエラー")
-        ));
+        report.error = Some(crate::i18n::tf("k0180", &[format!("{}", run.stderr_tail.lines().last().unwrap_or(crate::i18n::t("k0433")))]));
         report.unverified.push(run.stderr_tail);
         return report;
     }
-    progress(0.95, "検証中".into());
+    progress(0.95, crate::i18n::t("k0424").into());
     let verify = match kind {
         MediaKind::Image => verify_image(engine, input, &part, &analysis),
         MediaKind::Video => verify_video(engine, input, &part, &analysis),
@@ -4784,14 +4673,14 @@ pub fn convert(
             let _ = std::fs::remove_file(output);
         } else {
             let _ = std::fs::remove_file(&part);
-            report.error = Some("出力先に同名ファイルが存在します".into());
+            report.error = Some(crate::i18n::t("k0425").into());
             report.result = "NOT EXECUTED".into();
             return report;
         }
     }
     if let Err(e) = std::fs::rename(&part, output) {
         let _ = std::fs::remove_file(&part);
-        report.error = Some(format!("出力のリネーム失敗: {e}"));
+        report.error = Some(crate::i18n::tf("k0181", &[format!("{}", e)]));
         return report;
     }
     report.out_size = std::fs::metadata(output).map(|m| m.len()).unwrap_or(0);
@@ -4805,9 +4694,9 @@ pub fn convert(
     if after_size != in_size || after_mtime != src_mtime {
         report
             .unverified
-            .push("警告: 変換中に元ファイルのサイズ/更新時刻が変化しました".into());
+            .push(crate::i18n::t("k0426").into());
     }
-    progress(1.0, "完了".into());
+    progress(1.0, crate::i18n::t("k0427").into());
     report
 }
 
