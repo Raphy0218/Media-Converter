@@ -1,0 +1,23 @@
+Media Converter
+Copyright (C) 2026 Raphy0218
+Designer: Raphy0218, Muse AI / Developer: Muse AI
+
+This program is free software under the GNU General Public License
+version 3 or later. See LICENSE for details.
+
+Bundled font:
+  Noto Sans JP (subset) - Copyright Google Inc.
+  Licensed under the SIL Open Font License, Version 1.1.
+  https://openfontlicense.org
+
+FFmpeg is NOT bundled with this program. The application uses an
+externally installed ffmpeg/ffprobe. FFmpeg is a trademark of
+Fabrice Bellard. The license of the external ffmpeg build applies
+to that build.
+
+Bundled JPEG XL tools (tools/cjxl.exe, tools/djxl.exe, tools/jxlinfo.exe):
+  libjxl v0.13.0 official Windows x64 static distribution
+  (jxl-x64-windows-static.zip, SHA256
+  e394519c05ea9e5b83947f89b40afbf1ea7c631a608406c5de945a4c5bdcdcb7)
+  https://github.com/libjxl/libjxl/releases/tag/v0.13.0
+  Licensed under BSD-3-Clause and other licenses; see tools/licenses/.

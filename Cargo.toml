@@ -1,0 +1,25 @@
+[package]
+name = "media-converter"
+version = "0.4.1"
+edition = "2021"
+description = "品質保護を最優先するWindows向け画像・動画コンバーター（変換前損失分析・明示許可ゲート・変換後検証付き）"
+license = "GPL-3.0-or-later"
+
+[dependencies]
+eframe = { version = "0.32", default-features = false, features = ["glow", "accesskit"] }
+egui = "0.32"
+rfd = "0.15"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "bmp", "tiff"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
